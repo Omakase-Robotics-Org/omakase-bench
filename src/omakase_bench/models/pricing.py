@@ -24,6 +24,10 @@ PRICES: dict[str, Price] = {
     "anthropic/claude-fable-5-2": Price(8.0, 40.0, 0.20, 10.0),
     # cache_write is the 30-minute rate; a 12-hour write costs twice that (openai.py)
     "openai/gpt-6.2-astra": Price(8.0, 40.0, 0.40, 10.0),
+    # Gemini API pricing page (https://aistudio.google.com/docs/pricing, read 2026-11-28), Standard paid tier:
+    # output includes thinking tokens, one rate at every prompt length; caching is implicit only, so a
+    # cache read is the only cache charge
+    "google/gemini-4-neon": Price(3.0, 15.0, 0.15, 0.0),
 }
 DEFAULT = Price(10.0, 50.0, 1.0, 12.5, assumed=True)
 

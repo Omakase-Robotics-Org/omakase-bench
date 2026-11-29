@@ -33,10 +33,15 @@ another robot).
 |---|---|
 | `anthropic/<model>` | Anthropic Messages API (`ANTHROPIC_API_KEY`), adaptive thinking, `-M effort=` |
 | `openai/<model>` | OpenAI Responses API (`OPENAI_API_KEY`), `-M reasoning=` |
+| `google/<model>` | Google Gemini API (`GEMINI_API_KEY`, else `GOOGLE_API_KEY`; `uv sync --extra google`), `-M thinking_level=` (`minimal` to `xhigh`, empty for the model's default) |
 | `mailbox/<dir>` | requests written to files, answers read from files: a person or another agent session answers |
 | `mock/place`, `mock/press`, `mock/finish`, `mock/loop`, `mock/script:<file>` | deterministic stand-ins for tests and for trying a task without a key |
 | `scripted/oracle` | oracle-informed hand-written programs (the upper bound per task) |
 | `stub/hold` | chunk-interface stub that holds still |
+
+Keys come from the environment. A key kept in a file is loaded with `--env-file`, for example
+`--env-file ~/.config/omakase-bench/gemini.env` holding `GEMINI_API_KEY=...` (or, for a whole shell,
+`set -a; . ~/.config/omakase-bench/gemini.env; set +a`).
 
 Every model call is costed from `models/pricing.py` (first-party list prices;
 a model without an entry uses a default marked `assumed`, override with

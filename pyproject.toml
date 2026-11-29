@@ -30,6 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 anthropic = ["anthropic>=2.11.0"]
 openai = ["openai>=3.57.0"]
+google = ["google-genai>=3.6.1"]
 real = [
     "opencv-python-headless>=4.8",
     "websockets>=13",

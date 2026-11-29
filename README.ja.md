@@ -16,7 +16,7 @@ omakase-bench run --model anthropic/<model> --interface tools --suite core@1
 
 ```sh
 git clone https://github.com/Omakase-Robotics-Org/omakase-bench && cd omakase-bench
-uv sync                         # モデル用クライアントも入れる場合は --extra anthropic / --extra openai を付ける
+uv sync                         # モデル用クライアントも入れる場合は --extra anthropic / --extra openai / --extra google を付ける
 uv run omakase-bench doctor     # 描画・動画・サンドボックス・API キー・クライアントライブラリの確認
 ```
 
@@ -31,7 +31,7 @@ uv run omakase-bench run --task core/cube_to_tray --model scripted/oracle --seed
 # 本物のモデルと同じインターフェースで動くダミーモデル。これもキー不要（表示される費用は名目上の値）
 uv run omakase-bench run --task core/cube_to_tray --model mock/place --interface tools
 
-# 実際のモデルで実行（クライアントライブラリ (uv sync --extra anthropic) と API キー (ANTHROPIC_API_KEY / OPENAI_API_KEY、または --env-file) が必要）
+# 実際のモデルで実行（クライアントライブラリ (uv sync --extra anthropic) と API キー (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY、または --env-file) が必要）
 uv run omakase-bench run --task core/cube_to_tray --model anthropic/<model> --interface tools --seeds 0-2 --max-usd 2
 
 # 同じタスクを別のロボットで

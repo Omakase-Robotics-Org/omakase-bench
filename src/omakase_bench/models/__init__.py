@@ -2,10 +2,12 @@
 
     anthropic/<model>      Anthropic Messages API (ANTHROPIC_API_KEY)
     openai/<model>         OpenAI Responses API (OPENAI_API_KEY)
+    google/<model>         Google Gemini API (GEMINI_API_KEY, else GOOGLE_API_KEY)
     mailbox/<dir>          files in, files out: a person or another session answers
     mock/<behaviour>       deterministic stand-ins for tests
 
-Options (``-M key=value``): ``effort`` / ``reasoning``, ``max_tokens``,
+Options (``-M key=value``): ``effort`` / ``reasoning`` / ``thinking_level`` (Google), ``max_tokens``
+(``max_output_tokens`` for OpenAI and Google),
 ``price_in`` / ``price_out`` (USD per million tokens), ``attempts``, ``cache_ttl``
 (OpenAI, ``30m`` or ``12h``: the lifetime of a marked prompt prefix in the cache),
 ``reasoning_summary`` (OpenAI, ``auto``, ``concise`` or ``detailed``: the summarizer of a
@@ -29,7 +31,7 @@ def register(provider: str, factory: Factory) -> None:
 
 
 def providers() -> list[str]:
-    return sorted({"anthropic", "openai", "mailbox", "mock", *_REGISTERED})
+    return sorted({"anthropic", "openai", "google", "mailbox", "mock", *_REGISTERED})
 
 
 def parse_spec(spec: str) -> tuple[str, str]:
@@ -39,10 +41,18 @@ def parse_spec(spec: str) -> tuple[str, str]:
     return provider, model
 
 
+def installed(library: str) -> bool:
+    """Whether ``library`` (a dotted name too, such as ``google.genai``) can be imported."""
+    import importlib.util
+    try:
+        return importlib.util.find_spec(library) is not None
+    except ModuleNotFoundError:          # the parent package of a dotted name is missing
+        return False
+
+
 def _need(library: str, extra: str) -> None:
     """Before the first episode, not as an error in each of them."""
-    import importlib.util
-    if importlib.util.find_spec(library) is None:
+    if not installed(library):
         raise ValueError(f"the {library} client library is not installed: uv sync --extra {extra} "
                          f"(or pip install 'omakase-bench[{extra}]')")
 
@@ -62,6 +72,11 @@ def build(spec: str, **options: Any) -> ModelAdapter:
         return OpenAIAdapter(model, price=price, **_typed(options, reasoning=str, max_output_tokens=int,
                                                           attempts=int, cache_ttl=str,
                                                           reasoning_summary=str))
+    if provider == "google":
+        _need("google.genai", "google")
+        from .google import GoogleAdapter
+        return GoogleAdapter(model, price=price, **_typed(options, thinking_level=str, max_output_tokens=int,
+                                                          attempts=int))
     if provider == "mailbox":
         from .mailbox import MailboxAdapter
         return MailboxAdapter(model, **_typed(options, poll_s=float, timeout_s=float))

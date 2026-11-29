@@ -19,7 +19,7 @@ task.
 
 ```sh
 git clone https://github.com/Omakase-Robotics-Org/omakase-bench && cd omakase-bench
-uv sync                         # add --extra anthropic / --extra openai for the model clients
+uv sync                         # add --extra anthropic / --extra openai / --extra google for the model clients
 uv run omakase-bench doctor     # rendering, video, sandbox, keys and client libraries
 ```
 
@@ -35,7 +35,7 @@ uv run omakase-bench run --task core/cube_to_tray --model scripted/oracle --seed
 # a stand-in model through the same interface a real model uses: still no key (the cost shown is nominal)
 uv run omakase-bench run --task core/cube_to_tray --model mock/place --interface tools
 
-# a model: needs its client library (uv sync --extra anthropic) and a key (ANTHROPIC_API_KEY / OPENAI_API_KEY, or --env-file)
+# a model: needs its client library (uv sync --extra anthropic) and a key (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY, or --env-file)
 uv run omakase-bench run --task core/cube_to_tray --model anthropic/<model> --interface tools --seeds 0-2 --max-usd 2
 
 # the same task on another robot

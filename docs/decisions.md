@@ -96,7 +96,9 @@ text-only reply once, then ends the episode.
 ## D11. Prices
 Costs come from a price table (USD per million tokens) of first-party list
 prices: Anthropic models, and `openai/gpt-6.2-astra` at $8 in, $40 out, $0.40
-cached input, $10 for a 30-minute cache write and twice that for a 12-hour one.
+cached input, $10 for a 30-minute cache write and twice that for a 12-hour one;
+`google/gemini-4-neon` at $3 in, $15 out (thinking included) and $0.15 cached input,
+with no cache-write charge (Gemini caches implicitly).
 A model without an entry is costed with a default marked `assumed`, which the
 CLI and the subject card state; override with `-M price_in=... -M price_out=...`.
 Each input token is costed at one rate (plain, cache read or cache write).
@@ -109,6 +111,12 @@ asks for explicit mode, so that only the prefix is written (implicit mode would
 bill the whole changing request as a cache write on every call). A recorded
 partial game sent `instructions` and read nothing from the cache in 915k input
 tokens.
+
+Gemini (`models/google.py`) sends the reply's parts back unchanged, because from
+generation 3 on a function call carries a thought signature the API requires in
+the history. Tools are declared with `parameters_json_schema`, so the JSON Schema
+of a tool goes out as it is. Images a tool returns follow the function responses
+in the same user turn.
 
 ## D12. Isaac backend: server next to the simulator, rebuilt per reset
 Isaac Sim runs in its own Python (3.11, numpy 1.x), so the backend is a TCP

@@ -125,10 +125,14 @@ def cmd_doctor(args) -> int:
         ok = False
         print(f"  ffmpeg        FAIL {exc}")
     print(f"  sandbox       {json.dumps(sandbox_report())}")
-    import importlib.util
-    for key, library in (("ANTHROPIC_API_KEY", "anthropic"), ("OPENAI_API_KEY", "openai")):
-        client = "installed" if importlib.util.find_spec(library) else f"not installed (uv sync --extra {library})"
-        print(f"  {key:18s} {'set' if os.environ.get(key) else 'not set'}; {library} client {client}")
+    from .models import installed
+    for keys, library, extra in ((("ANTHROPIC_API_KEY",), "anthropic", "anthropic"),
+                                 (("OPENAI_API_KEY",), "openai", "openai"),
+                                 (("GEMINI_API_KEY", "GOOGLE_API_KEY"), "google.genai", "google")):
+        client = "installed" if installed(library) else f"not installed (uv sync --extra {extra})"
+        found = next((k for k in keys if os.environ.get(k)), None)
+        key = keys[0] if found is None else found
+        print(f"  {key:18s} {'set' if found else 'not set'}; {library} client {client}")
     if args.backend == "isaac":
         from .backends.isaac.client import IsaacBackend
         try:
@@ -352,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="run subjects on tasks and write results.json + report.html")
     p.add_argument("--bind", action="append", default=[],
                    help="multi-robot tasks: <robot>=<provider/model>[:<interface>], e.g. a=openai/gpt-6.2-astra:ee")
-    p.add_argument("--model", help="comma list: anthropic/<model>, openai/<model>, mailbox/<dir>, "
+    p.add_argument("--model", help="comma list: anthropic/<model>, openai/<model>, google/<model>, mailbox/<dir>, "
                                                   "mock/<behaviour>, scripted/oracle, stub/hold")
     p.add_argument("--interface", help="tools | code | chunks | ee | scripted (comma list allowed)")
     p.add_argument("--code-mode", default="one-shot", choices=["one-shot", "iterative"])
