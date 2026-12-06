@@ -26,6 +26,8 @@ Task YAML, ``ee`` block (all optional but ``views``):
     ik           name of the IK solver of the row steps (default ``dls``; ``ee_control.register_ik_solver``)
     grasp        depth_min and margin (m) of the grasp-depth guidance
     tilt         {max_deg: N}: rows may tilt the gripper about its jaw-closing axis (``t<deg>``)
+    pour         {max_hold_s: S}: with ``tilt``, a reply may instead give a line ``pour: <arm> <x> <y> <z> <tilt>
+                 <hold_s>``: tilt out and back as one pre-planned motion (``EEController.tilt_and_return``)
     row_steps    a row is repeated for up to this many steps until the fingertips arrive (default 1)
     say          keywords of referee lines (``move: e4``, ``done``) a reply may contain; the session's
                  referee answers them in the next prompt (multi-robot tasks with a referee)
@@ -62,6 +64,8 @@ MAX_LOOKUP_ONLY = 2        # consecutive replies that may contain lookups and no
 LOOKUPS_SHOWN = 12         # lookup results kept in the prompt (most recent)
 MAX_PARSE_FAILURES = 3     # consecutive unusable replies that end the episode
 MAX_SAY_ONLY = 4           # consecutive replies with referee lines and no action row
+_POUR = re.compile(r"^[ \t]*pour[ \t]*:[ \t]*([A-Za-z])[ \t,]+(-?\d+(?:\.\d+)?)[ \t,]+(-?\d+(?:\.\d+)?)[ \t,]+"
+                   r"(-?\d+(?:\.\d+)?)[ \t,]+t?[ \t]*(-?\d+(?:\.\d+)?)[ \t,]+(\d+(?:\.\d+)?)", re.IGNORECASE | re.MULTILINE)
 BAR = 4                    # px, black bar between views
 
 
@@ -83,6 +87,8 @@ class EEConfig:
     grasp_margin: float = 0.007
     #: largest tilt of tilted grasps (deg); 0: the gripper always points straight down
     tilt_max_deg: float = 0.0
+    #: longest hold of a ``pour:`` line (s); 0: the line is not offered
+    pour_max_hold_s: float = 0.0
     #: steps a row may take until its target is reached
     row_steps: int = 1
     #: keywords of the lines a reply may address to the referee
@@ -111,6 +117,7 @@ class EEConfig:
                    lookups=bool(d.pop("lookups", True)), rules=" ".join(str(d.pop("rules", "")).split()), limits=EELimits.from_mapping(d.pop("limits", None)),
                    grasp_depth_min=float(grasp.get("depth_min", 0.010)), grasp_margin=float(grasp.get("margin", 0.007)),
                    tilt_max_deg=float((d.pop("tilt", None) or {}).get("max_deg", 0.0)),
+                   pour_max_hold_s=float((d.pop("pour", None) or {}).get("max_hold_s", 0.0)),
                    row_steps=int(d.pop("row_steps", 1)), say=tuple(str(k).lower() for k in d.pop("say", ()) or ()),
                    body=WholeBody.from_mapping(d.pop("whole_body", None), d.pop("base_noise", None)),
                    transcript=bool(d.pop("transcript", False)))
@@ -256,6 +263,16 @@ class EEAgent:
                      "negative values lean towards the robot). The position is still that of the fingertip centre. A "
                      "tilt reaches further from the robot; without it the gripper points straight down. The "
                      "observation row shows the measured tilt after the yaw.")
+        if cfg.tilt_max_deg and cfg.pour_max_hold_s:
+            first = arm_keys(arms)[arms[0]]
+            grip += (" Pour: instead of an action row a reply may give one line 'pour: <arm> <x> <y> <z> <tilt> "
+                     f"<hold_s>' (for example 'pour: {first} 500 -200 950 40 2'): one pre-planned motion of that "
+                     "arm. From where it is, the fingertip centre moves in a straight line to x y z (mm) while the "
+                     "tilt goes to <tilt> (deg, at the current yaw); the arm stays there <hold_s> seconds (at most "
+                     f"{cfg.pour_max_hold_s:g}) and comes back along the same path to where it started, tilt and all. "
+                     "The whole path is checked for inverse kinematics before anything moves; if any part of it is "
+                     "unreachable nothing moves and the next row says why. Once started it runs to the end without "
+                     "waiting for you, and the gripper keeps its command.")
         lines.append(grip)
         travel = hand.fingertip_offset[1] - hand.fingertip_offset[0]
         if hand.pad_band > 0:
@@ -402,6 +419,19 @@ class EEAgent:
         return adapter.run(controller, text) if adapter is not None else []
 
     @staticmethod
+    def pour(controller: EEController, text: str, cfg: EEConfig) -> str:
+        """Carry out the first ``pour:`` line of a reply; its feedback line, '' when the reply has none."""
+        m = _POUR.search(text)
+        if m is None:
+            return ""
+        by_key = {k: a for a, k in arm_keys(controller.arms).items()}
+        arm = by_key.get(m.group(1).upper())
+        if arm is None:
+            return f"pour: unknown arm {m.group(1)!r}"
+        x, y, z, tilt, hold = (float(v) for v in m.groups()[1:])
+        return controller.tilt_and_return(arm, (x, y, z), tilt, hold, cfg.pour_max_hold_s)
+
+    @staticmethod
     def said(text: str, keywords: tuple[str, ...]) -> list[tuple[str, str]]:
         """(keyword, text) of the referee lines of a reply, in order: ``<keyword>: <text>``, or the keyword
         alone on its line. A sentence that merely begins with a keyword ("Move the knight ...") is none."""
@@ -416,7 +446,8 @@ class EEAgent:
                cfg: EEConfig, referee: list[tuple[int, str]] | None = None) -> tuple[str, str]:
         """(episode rows, the request that follows the image)."""
         def row(t: int, o: str, a: str | None) -> str:
-            return f"t{t:02d} | {o} -> " + ("(invalid reply, held position)" if a is None else f"a: {a}")
+            return f"t{t:02d} | {o} -> " + ("(invalid reply, held position)" if a is None else
+                                              a if a.startswith("pour:") else f"a: {a}")
 
         lines = ["### current episode"]
         start = 0
@@ -488,6 +519,13 @@ class EEAgent:
                     lookups.append((t, r.text()))
                     session.log("lookup", t=t, view=view, u=u, v=v, point_mm=r.point_mm)
                 controller.body_notes = self.body_commands(controller, reply.text) if cfg.body.any else []
+                poured = self.pour(controller, reply.text, cfg) if cfg.pour_max_hold_s and cfg.tilt_max_deg else ""
+                if poured:
+                    lookup_only = failures = say_only = 0
+                    controller.body_notes = [*controller.body_notes, poured]
+                    history.append((obs, _POUR.search(reply.text).group(0).strip()))
+                    unreachable = []
+                    continue
                 lines = self.said(reply.text, cfg.say)
                 for keyword, text in lines:
                     answer = session.say(keyword, text)

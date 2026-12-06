@@ -17,7 +17,7 @@ from omakase_bench.objects.vessels import Cup, Jug, tilt_deg, to_world
 from omakase_bench.subjects import build_subject
 from omakase_bench.subjects.ee_agent import EEAgent
 from omakase_bench.tasks import package_for
-from omakase_bench.tasks.manipulation.coffee_pour import reference_waypoints, waypoint_row
+from omakase_bench.tasks.manipulation.coffee_pour import pour_line, reference_plan, waypoint_row
 from omakase_bench.tasks.manipulation.coffee_pour.judge import PourMonitor
 
 TASK = "manip/coffee_pour"
@@ -251,35 +251,41 @@ def test_the_reference_solution_pours_into_the_small_cup(tmp_path):
 
 
 class _Rows:
-    """Stands in for a model on the ee interface: sends the reference waypoints as action rows, repeating
-    each until the fingertips are there."""
+    """Stands in for a model on the ee interface: sends the reference plan, rows to the handle and over the cup
+    (each repeated until the fingertips are there), one pour line, rows to set the server down."""
     capabilities = Capabilities()
     name = "fake/model"
 
     def __init__(self):
-        self.agent, self.wps, self.requests, self.sent = None, None, [], 0
+        self.agent, self.todo, self.requests, self.sent = None, None, [], 0
 
     def respond(self, request):
         self.requests.append(request)
         usage = Usage(input_tokens=10, output_tokens=5, usd=0.001)
         controller, session = self.agent.controller, self.agent.session
-        if self.wps is None:
-            self.wps = [[wp, wp.hold_steps] for wp in reference_waypoints(session)]
-        wp, hold = self.wps[0]
-        row = waypoint_row(controller, "right", wp)
+        if self.todo is None:
+            plan = reference_plan(session)
+            self.todo = [[wp, wp.hold_steps] for wp in plan.before] + [[plan.pour, 0]] + \
+                        [[wp, wp.hold_steps] for wp in plan.after]
+        item, hold = self.todo[0]
+        if item is not None and not hasattr(item, "name"):          # the pour: one line, once
+            self.todo.pop(0)
+            self.sent = 0
+            return Reply(text=pour_line(controller, "right", item), usage=usage)
+        row = waypoint_row(controller, "right", item)
         if self.sent and (controller.arrived(row, 0.006, 3.0) or self.sent >= 3):
             if hold > 0:
-                self.wps[0][1] -= 1
-            elif len(self.wps) > 1:
-                self.wps.pop(0)
+                self.todo[0][1] -= 1
+            elif len(self.todo) > 1:
+                self.todo.pop(0)
                 self.sent = 0
-                row = waypoint_row(controller, "right", self.wps[0][0])
+                return self.respond(request)
         self.sent += 1
         from omakase_bench.harness.ee_control import format_row
         return Reply(text="a: " + format_row(row, controller.arms), usage=usage)
 
 
-def test_a_model_sending_the_reference_rows_pours_through_the_ee_interface(tmp_path):
+def test_a_model_sending_the_reference_rows_and_one_pour_line_pours_through_the_ee_interface(tmp_path):
     model = _Rows()
     agent = EEAgent(model, "fake/model")
     model.agent = agent
@@ -287,6 +293,28 @@ def test_a_model_sending_the_reference_rows_pours_through_the_ee_interface(tmp_p
     assert episode["success"] and episode["exit_reason"] == "success", episode["evidence"]
     prefix = (tmp_path / episode["artifacts"]["prompt_prefix"]).read_text()
     assert "Tilted grasps" in prefix and "up to 90 deg" in prefix and "coffee server" in prefix
-    assert "Pour coffee into the paper cup with the right arm" in prefix
+    assert "Pour: instead of an action row" in prefix and "Pour coffee into the paper cup with the right arm" in prefix
     x, y = episode["variation"]["server_xy"]
     assert f"{round(x * 1000)}" not in prefix and f"{round(y * 1000)}" not in prefix
+    trace = (tmp_path / episode["artifacts"]["trace"]).read_text()
+    assert trace.count('"name": "ee_pour"') == 1        # the pour ran as one call
+
+
+def test_the_pour_is_planned_whole_and_refused_without_moving_when_part_of_it_is_unreachable():
+    task = find_task(TASK)
+    ep = task.resolve(0)
+    robot = robot_for(task, ep.scene)
+    backend = MujocoBackend()
+    backend.load(robot, ep.scene)
+    backend.reset(ep.scene, seed=0)
+    from omakase_bench.harness.ee_control import EEController
+    from omakase_bench.harness.session import Session
+    session = Session(ep, backend, robot)
+    c = EEController(session)
+    c.max_tilt_deg = 90
+    before = backend.joint_positions()
+    out = c.tilt_and_return("right", (1500, -200, 900), 40, 2.0)     # 1.5 m out: no solution
+    assert "refused" in out and "nothing moved" in out
+    assert backend.joint_positions() == before and backend.sim_time() == pytest.approx(session.backend.sim_time())
+    assert "refused, the hold" in c.tilt_and_return("right", (400, -200, 900), 40, 9.0)
+    assert "refused, the tilt" in c.tilt_and_return("right", (400, -200, 900), 120, 1.0)
