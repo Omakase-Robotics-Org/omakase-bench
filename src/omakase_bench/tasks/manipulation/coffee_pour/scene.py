@@ -17,7 +17,7 @@ import numpy as np
 
 from ....core.task import SceneSpec, Shape
 from ....objects.vessels import Cup, Jug
-from .plan import PourParams, pour_plan
+from .plan import PourParams, PourPlan, pour_plan
 
 Values = dict[str, Any]
 
@@ -38,15 +38,14 @@ def _kinematics(preset: str):
     return spec, Kinematics(spec)
 
 
-def reachable(preset: str, lift: float | None, arm: str, start, waypoints, home_pose: str = "",
+def reachable(preset: str, lift: float | None, arm: str, plan: PourPlan, home_pose: str = "",
               step_m: float = 0.02, step_deg: float = 5.0) -> tuple[bool, str]:
-    """The arm can follow the waypoints the way end-effector rows move it: from the task's start pose (TCP x,
-    y, z and yaw, reached as ``move_to_start`` does), in steps of at most ``step_m`` and ``step_deg``, each
-    solved from the joints of the step before (no restarts, as a row step) within the row tolerances (3 mm,
-    3 deg) and turning no joint by more than a radian. The arms start at ``home_pose`` ('' = the preset's
-    home)."""
+    """The arm can carry out the plan from the robot's home pose: the row waypoints in steps of at most
+    ``step_m`` and ``step_deg``, each solved from the joints of the step before (no restarts, as a row step)
+    within the row tolerances (3 mm, 3 deg), turning no joint by more than a radian; and the pour as
+    :meth:`EEController.tilt_and_return` plans it (2 deg samples, no joint more than 0.35 rad between them)."""
     from ....harness.ee_control import row_rotation
-    from ....harness.kinematics.ik import ik_solver, solve_near
+    from ....harness.kinematics.ik import ik_solver
     spec, kin = _kinematics(preset)
     q = spec.with_home(home_pose).default_joint_positions()
     if lift is not None and spec.lift_joint:
@@ -56,32 +55,46 @@ def reachable(preset: str, lift: float | None, arm: str, start, waypoints, home_
     hand = spec.hand_of(arm)
     joints = spec.arms[arm].joints
     lo, hi = hand.fingertip_offset
-    x, y, z, *yaw = start
-    first = solve_near(solver, kin, arm, (x, y, z), row_rotation(kin, arm, yaw[0] if yaw else 0.0), q)
-    if not first.ok:
-        return False, f"start pose: {first.reason}"
-    q.update(zip(joints, first.q))
-    kin.set_q(q)
-    tcp, _ = kin.tcp_pose(arm)
-    pos, cur_yaw, cur_tilt = tcp + np.array([0.0, 0.0, -lo]), float(yaw[0] if yaw else 0.0), 0.0
-    for wp in waypoints:
-        turn = (wp.yaw - cur_yaw + 180.0) % 360.0 - 180.0
-        n = max(1, int(math.ceil(max(float(np.linalg.norm(wp.tip - pos)) / step_m, abs(turn) / step_deg,
-                                     abs(wp.tilt - cur_tilt) / step_deg))))
+    tcp, rot = kin.tcp_pose(arm)
+    approach = rot @ np.array(hand.approach_axis, float)
+    closing = rot @ kin._closing_local[hand.name]
+    pos = tcp + approach * lo
+    cur_yaw = (math.degrees(math.atan2(-closing[0], closing[1])) - hand.yaw_zero_deg + 180.0) % 360.0 - 180.0
+    cur_tilt = math.degrees(math.acos(float(np.clip(-approach[2], -1.0, 1.0))))
+
+    def go(tip, yaw, tilt, grip, name, step, jump):
+        nonlocal q, pos, cur_yaw, cur_tilt
+        turn = (yaw - cur_yaw + 180.0) % 360.0 - 180.0
+        n = max(1, int(math.ceil(max(float(np.linalg.norm(tip - pos)) / step_m, abs(turn) / step,
+                                     abs(tilt - cur_tilt) / step))))
         for k in range(1, n + 1):
             u = k / n
-            tip, yw, tl = pos + (wp.tip - pos) * u, cur_yaw + turn * u, cur_tilt + (wp.tilt - cur_tilt) * u
-            rot = row_rotation(kin, arm, yw, tl)
-            tcp = tip - rot @ np.array(hand.approach_axis, float) * (hi if wp.grip else lo)
-            res = solver.solve_ik(arm, tcp, rot, q, pos_tol=0.003, ang_tol=math.radians(3.0), restarts=0)
+            r = row_rotation(kin, arm, cur_yaw + turn * u, cur_tilt + (tilt - cur_tilt) * u)
+            target = pos + (tip - pos) * u - r @ np.array(hand.approach_axis, float) * (hi if grip else lo)
+            res = solver.solve_ik(arm, target, r, q, pos_tol=0.003, ang_tol=math.radians(3.0), restarts=0)
             if not res.ok:
-                return False, f"{wp.name}: {res.reason}"
-            now = np.array([q[j] for j in joints])
-            if float(np.max(np.abs(np.array(res.q) - now))) > 1.0:
-                return False, f"{wp.name}: a joint would turn by more than 1 rad"
+                return f"{name}: {res.reason}"
+            if float(np.max(np.abs(np.array(res.q) - np.array([q[j] for j in joints])))) > jump:
+                return f"{name}: a joint would turn by more than {jump:g} rad"
             q.update(zip(joints, res.q))
             kin.set_q(q)
-        pos, cur_yaw, cur_tilt = np.asarray(wp.tip, float), cur_yaw + turn, float(wp.tilt)
+        pos, cur_yaw, cur_tilt = np.asarray(tip, float), cur_yaw + turn, float(tilt)
+        return ""
+
+    for wp in plan.before:
+        why = go(wp.tip, wp.yaw, wp.tilt, wp.grip, wp.name, step_deg, 1.0)
+        if why:
+            return False, why
+    back = (pos.copy(), cur_yaw, cur_tilt, dict(q))
+    why = go(plan.pour.tip, cur_yaw, plan.pour.tilt, 1, "pour", 2.0, 0.35)
+    if why:
+        return False, why
+    pos, cur_yaw, cur_tilt, q = back
+    kin.set_q(q)
+    for wp in plan.after:
+        why = go(wp.tip, wp.yaw, wp.tilt, wp.grip, wp.name, step_deg, 1.0)
+        if why:
+            return False, why
     return True, ""
 
 
@@ -103,7 +116,6 @@ def coffee_pour(scene: SceneSpec, rng: np.random.Generator, p: Mapping[str, Any]
     if abs(byaw) > 1e-9:
         raise ValueError("coffee_pour plans in the world frame and needs the robot base at yaw 0")
     plan_params = PourParams(**(p.get("pour") or {}))
-    start = tuple(float(v) for v in p["start"])
     why = ""
     for attempt in range(int(p.get("max_attempts", 60))):
         x, y = rng.uniform(*p["server_x"]), rng.uniform(*p["server_y"])
@@ -122,8 +134,8 @@ def coffee_pour(scene: SceneSpec, rng: np.random.Generator, p: Mapping[str, Any]
         if not (np.all(outline >= lo) and np.all(outline <= hi)):
             why = "off the table"
             continue
-        wps = pour_plan(jug_pos - [bx, by, 0], _yaw_quat(spout), jug, cup_pos - [bx, by, 0], cup, plan_params)
-        ok, why = reachable(scene.robot, scene.lift, arm, start, wps, scene.home_pose)
+        plan = pour_plan(jug_pos - [bx, by, 0], _yaw_quat(spout), jug, cup_pos - [bx, by, 0], cup, plan_params)
+        ok, why = reachable(scene.robot, scene.lift, arm, plan, scene.home_pose)
         if ok:
             break
     else:

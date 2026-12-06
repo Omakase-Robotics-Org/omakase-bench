@@ -573,12 +573,18 @@ no earlier task did:
 - **Contacts per object part.** "On the handle, not the glass" is a question about parts of one rigid body.
   A collision geom named `<object>.<part>` adds a contact record under the part beside the object's own;
   objects without such names record what they did before.
-- **A level grasp.** With the gripper pointing down, the D1's right arm has J6 (±60°) and J7 (±90°) near
-  their limits when the jaws close across a handle that points to the right, and too little tilt is left to
-  pour; layouts that pass the reach check were rare. With the gripper level (row tilt 90°) the arm reaches
-  the handle across the whole band, and lowering the tilt is the pour. The task also limits a step's yaw and
-  tilt change to 10° (`ee.limits.max_yaw_step_deg`): from the jaws-down start a 30° change of tilt in one
-  step had no IK solution near the measured joints.
+- **A level grasp from home.** With the gripper pointing down, the D1's right arm has J6 (±60°) and J7
+  (±90°) near their limits when the jaws close across a handle that points to the right, and too little tilt
+  is left to pour; layouts that pass the reach check were rare. At the robot's home the grippers are already
+  level and point forward, so the handle is placed ahead of the right hand, pointing back at it: the arm
+  leaves home without turning its wrist over and reaches the handle across the whole band. A first version
+  started from a jaws-down pose reached from `side_idle`; the reference solution then turned J5 by up to 200°
+  and J2 by up to 118° in one swing on its way to the handle. From home, the largest one-way swings over seeds
+  0–9 are J2 59°, J5 45° (travel per episode J2 79°, J5 109° against 256° and 442°).
+- **The pour is one motion.** Tilting out, holding and coming back upright is planned whole and run as one
+  command (`pour:` line, `EEController.tilt_and_return`), IK-checked through the return before anything
+  moves. With rows, a model's latency between steps would leave the server tilted, and a step that turns
+  out unreachable halfway would leave it there.
 
 The handle's collision geoms carry a torsional friction of 0.06 m and a stiff impedance. MuJoCo resolves the
 pinch of two flat pads on the 13 mm band as one contact point per pad, and the D1's position-servo jaws
@@ -587,5 +593,6 @@ about 40° in the jaws as it left the table. The mass stays that of a filled ser
 
 Verifier: judge tests on synthetic trajectories (each stage, a body grasp, a knocked or pushed cup, a pour
 too short, too shallow or beside the cup, a pour before the lift, a drop, a server tipped over, a set-down
-tilted or in the air); the reference solution 10/10 on the official seeds 0–9 and 30/30 on 0–29; a stand-in
-model that sends the reference rows through the `ee` agent succeeds.
+tilted or in the air); a pour line with an unreachable path is refused before anything moves; the reference
+solution 10/10 on the official seeds 0–9, 30/30 on 0–29 and 10/10 with the small cup; a stand-in model that
+sends the reference rows and one pour line through the `ee` agent succeeds.

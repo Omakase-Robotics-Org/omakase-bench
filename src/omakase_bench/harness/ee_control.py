@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import numpy as np
 
+from .api import SETTLE as SETTLE_S
 from .kinematics.ik import IKSolver, ik_solver, solve_near
 from .kinematics.model import Kinematics
 
@@ -708,6 +709,67 @@ class EEController:
         self._ramp(dict(self._targets), {**self._closed})
         self.session.after_api_call("gripper_set", {"arm": arm, "openness": openness}, {})
         return f"gripper {arm}: opening {_mm1(opening)} mm" + (f" ({note})" if note else "")
+
+    def tilt_and_return(self, arm: str, tip_mm: Sequence[float], tilt_deg: float, hold_s: float,
+                        max_hold_s: float = 5.0, step_deg: float = 2.0, step_m: float = 0.01,
+                        tilt_speed_deg_s: float = 20.0, speed_m_s: float = 0.08) -> str:
+        """Tilt out and back as one pre-planned motion (a pour). From the measured pose, the fingertip centre moves
+        in a straight line to ``tip_mm`` while the tilt goes to ``tilt_deg`` at the current yaw; the arm stays
+        there ``hold_s`` seconds and returns along the same joint path to where it started. Every sample of the
+        path (``step_deg`` of tilt, ``step_m`` of travel) is solved before anything moves, each from the joints of
+        the sample before, within the row tolerances; a sample without a solution or a joint turning by more than
+        0.35 rad between samples refuses the whole motion and nothing moves. Once started, it runs to the end:
+        nothing else is commanded until the arm is back. The grippers keep their commands. Returns the
+        feedback line."""
+        key = arm_keys(self.arms)[arm]
+        if not self.max_tilt_deg:
+            return f"pour {key}: not available in this task"
+        if abs(tilt_deg) > self.max_tilt_deg + 1e-9:
+            return f"pour {key}: refused, the tilt is at most {int(self.max_tilt_deg)} deg"
+        if not 0.0 <= hold_s <= max_hold_s:
+            return f"pour {key}: refused, the hold is 0..{max_hold_s:g} s"
+        q = self._q()
+        joints = list(self.spec.arms[arm].joints)
+        start_pos, yaw = self.tip_pose(arm, q)
+        start_tilt = self.tilt(arm, q)
+        end = np.asarray(tip_mm, float) / 1000.0
+        n = max(1, int(math.ceil(max(abs(tilt_deg - start_tilt) / step_deg,
+                                     float(np.linalg.norm(end - start_pos)) / step_m))))
+        offset = self._tip_offset(arm, q)
+        approach_local = np.array(self.spec.hand_of(arm).approach_axis, float)
+        lim = self.limits
+        seed = dict(q)
+        path = [np.array([q[j] for j in joints])]
+        for k in range(1, n + 1):
+            u = k / n
+            rot = self._rotation(arm, yaw, start_tilt + (tilt_deg - start_tilt) * u)
+            tcp = start_pos + (end - start_pos) * u - rot @ approach_local * offset
+            res = self.ik.solve_ik(arm, tcp, rot, seed, pos_tol=lim.ik_pos_tol_m,
+                                   ang_tol=math.radians(lim.ik_ang_tol_deg), restarts=0)
+            if not res.ok or float(np.max(np.abs(np.array(res.q) - path[-1]))) > 0.35:
+                self.kin.set_q(q)
+                where = "unreachable" if not res.ok else "a joint would jump"
+                return (f"pour {key}: refused, {where} at {round(100 * u)} % of the way "
+                        f"(tilt {int(round(start_tilt + (tilt_deg - start_tilt) * u))}); nothing moved")
+            path.append(np.array(res.q))
+            seed.update(zip(joints, res.q))
+        self.kin.set_q(q)
+        speed = self.spec.arms[arm].max_joint_speed
+        seg = max(abs(tilt_deg - start_tilt) / tilt_speed_deg_s, float(np.linalg.norm(end - start_pos)) / speed_m_s) / n
+        durations = [max(seg, float(np.max(np.abs(b - a))) / speed) for a, b in zip(path[:-1], path[1:])]
+        args = {"arm": arm, "tip_mm": [int(round(v)) for v in tip_mm], "tilt_deg": tilt_deg, "hold_s": hold_s}
+        self.session.before_api_call("ee_pour", args)
+        api = self.session.api
+        api._run_joint_path(joints, path, durations)
+        if hold_s > SETTLE_S:                          # the path already ends with the API's settle time
+            self.session.advance(hold_s - SETTLE_S)
+        api._run_joint_path(joints, path[::-1], durations[::-1])
+        self._targets.update(zip(joints, path[0]))
+        pos, _ = self.tip_pose(arm)
+        out = (f"pour {key}: tilted to t{int(round(tilt_deg))} at {' '.join(str(_mm1(v)) for v in end)}, held "
+               f"{hold_s:g} s, back at {' '.join(str(_mm1(v)) for v in pos)} t{int(round(self.tilt(arm)))}")
+        self.session.after_api_call("ee_pour", args, {"feedback": out})
+        return out
 
     def hold(self) -> None:
         """One step with the current targets (an unusable reply)."""

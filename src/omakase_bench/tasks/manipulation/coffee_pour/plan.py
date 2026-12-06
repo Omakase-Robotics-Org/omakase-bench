@@ -36,17 +36,32 @@ class Waypoint:
 
 
 @dataclass(frozen=True)
+class Pour:
+    """The pour as one pre-planned motion (:meth:`EEController.tilt_and_return`): from the waypoint before it,
+    the fingertips go in a straight line to ``tip`` while the row tilt goes to ``tilt``, stay ``hold_s``,
+    and come back the same way."""
+    tip: np.ndarray
+    tilt: float
+    hold_s: float
+
+
+@dataclass(frozen=True)
+class PourPlan:
+    before: list[Waypoint]       # from the start pose to the handle, the lift and the pose over the cup
+    pour: Pour
+    after: list[Waypoint]        # back over the server's place, set down, release, back off
+
+
+@dataclass(frozen=True)
 class PourParams:
     tilt_deg: float = 50.0             # how far the jug is tilted from upright to pour
+    hold_s: float = 2.0                # at full tilt
     lip_inside: float = 0.022          # m, spout lip inside the rim's near edge, in plan view
     lip_above_rim: float = 0.015       # m
-    clearance: float = 0.012           # m, jug above the rim wherever it overhangs the cup
+    clearance: float = 0.035           # m, jug above the rim wherever it overhangs the cup (the arm sags about 10 mm under it)
     grip_depth: float = 0.012          # m, fingertip centre past the outer face of the handle bar
-    back_off: float = 0.06             # m, fingertips behind the handle before closing in, along the jaws' lean
-    above: float = 0.05                # m, the pre-grasp pose this much higher first
+    back_off: float = 0.05             # m, fingertips behind the handle before closing in, along the jaws' lean
     lift: float = 0.04                 # m, at least this straight up after closing
-    tilt_step_deg: float = 10.0
-    pour_hold_steps: int = 8           # steps at full tilt (0.25 s each)
     set_down_gap: float = 0.002        # m, jug bottom above its start height when the jaws open
 
 
@@ -67,12 +82,12 @@ def _outline(jug: Jug) -> np.ndarray:
     return np.array(pts)
 
 
-def pour_plan(jug_pos, jug_quat, jug: Jug, cup_pos, cup: Cup, p: PourParams = PourParams()) -> list[Waypoint]:
+def pour_plan(jug_pos, jug_quat, jug: Jug, cup_pos, cup: Cup, p: PourParams = PourParams()) -> PourPlan:
     """Fingertip waypoints that take the jug by its handle, pour into the cup and put the jug back.
 
     Positions are in the frame ``jug_pos`` and ``cup_pos`` are given in (the robot's base frame). The jug is
     upright with its spout pointing away from the robot (positive x component) and the cup upright on the
-    same support."""
+    same support. The handle is approached level, from behind its outer bar at the bar's height."""
     jug_pos, cup_pos = np.asarray(jug_pos, float), np.asarray(cup_pos, float)
     rot = rotation(jug_quat)
     spout_dir = np.array([rot[0, 0], rot[1, 0], 0.0])
@@ -91,6 +106,7 @@ def pour_plan(jug_pos, jug_quat, jug: Jug, cup_pos, cup: Cup, p: PourParams = Po
     lip_xy = cup_pos[:2] - toward * (cup.rim_radius - p.lip_inside)
 
     def tip_for(tilt: float) -> np.ndarray:
+        """Fingertips that put the lip at its pour point with the jug tilted ``tilt``, the jug clear of the rim."""
         turn = lean_turn(closing, DOWN, -tilt)          # lowering the row tilt lowers the spout
         rel_lip, rel = turn @ d_lip, (turn @ pts.T).T
         tip_xy = lip_xy - rel_lip[:2]
@@ -100,23 +116,23 @@ def pour_plan(jug_pos, jug_quat, jug: Jug, cup_pos, cup: Cup, p: PourParams = Po
             z = max(z, rim_z + p.clearance - float(rel[over, 2].min()))
         return np.array([tip_xy[0], tip_xy[1], z])
 
-    angles = [*np.arange(0.0, p.tilt_deg, p.tilt_step_deg), p.tilt_deg]
-    path = [tip_for(a) for a in angles]
+    start, end = tip_for(0.0), tip_for(p.tilt_deg)
+    # the straight line between the two keeps the jug clear of the rim if every pose on it is at least as high
+    # as the lowest that clears it at that tilt
+    for a in np.linspace(0.0, p.tilt_deg, 11):
+        on_line = start + (end - start) * (a / p.tilt_deg)
+        start[2] += max(0.0, tip_for(a)[2] - on_line[2])
     back = grip - spout_dir * p.back_off
     up = grip.copy()
-    up[2] = max(path[0][2], grip[2] + p.lift)
+    up[2] = max(start[2], grip[2] + p.lift)
     down = grip + [0.0, 0.0, p.set_down_gap]
-    wps = [Waypoint(back + [0, 0, p.above], yaw, LEVEL, 0, "behind the handle, above"),
-           Waypoint(back, yaw, LEVEL, 0, "behind the handle"),
-           Waypoint(grip, yaw, LEVEL, 0, "at the handle"),
-           Waypoint(grip, yaw, LEVEL, 1, "close", hold_steps=2),
-           Waypoint(up, yaw, LEVEL, 1, "lift"),
-           Waypoint(path[0], yaw, LEVEL, 1, "over the cup")]
-    wps += [Waypoint(t, yaw, LEVEL - a, 1, f"tilt {a:.0f}") for a, t in zip(angles[1:], path[1:])]
-    wps.append(Waypoint(path[-1], yaw, LEVEL - angles[-1], 1, "pour", hold_steps=p.pour_hold_steps))
-    wps += [Waypoint(t, yaw, LEVEL - a, 1, f"untilt {a:.0f}") for a, t in reversed(list(zip(angles[:-1], path[:-1])))]
-    wps += [Waypoint(np.array([down[0], down[1], up[2]]), yaw, LEVEL, 1, "back over its place"),
-            Waypoint(down, yaw, LEVEL, 1, "set down"),
-            Waypoint(down, yaw, LEVEL, 0, "release", hold_steps=2),
-            Waypoint(down - spout_dir * p.back_off, yaw, LEVEL, 0, "back off")]
-    return wps
+    before = [Waypoint(back, yaw, LEVEL, 0, "behind the handle"),
+              Waypoint(grip, yaw, LEVEL, 0, "at the handle"),
+              Waypoint(grip, yaw, LEVEL, 1, "close", hold_steps=2),
+              Waypoint(up, yaw, LEVEL, 1, "lift"),
+              Waypoint(start, yaw, LEVEL, 1, "over the cup")]
+    after = [Waypoint(np.array([down[0], down[1], up[2]]), yaw, LEVEL, 1, "back over its place"),
+             Waypoint(down, yaw, LEVEL, 1, "set down"),
+             Waypoint(down, yaw, LEVEL, 0, "release", hold_steps=2),
+             Waypoint(down - spout_dir * p.back_off, yaw, LEVEL, 0, "back off")]
+    return PourPlan(before, Pour(end, LEVEL - p.tilt_deg, p.hold_s), after)
