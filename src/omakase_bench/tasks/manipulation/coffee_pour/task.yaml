@@ -5,9 +5,8 @@ status: draft
 interfaces: [ee, scripted]
 instruction: "{goal}"
 scene:
-  # both arms start held out beside the torso (side_idle), clear of the server, whose handle points back
-  # towards the right arm; the left arm stays there
-  robot: {preset: d1, base: [0, 0, 0], lift: 0.10, neck: {pan: 0.35, tilt: 0.65}, home: side_idle}
+  # both arms start at the robot's home (jaws pointing forward); the left arm stays there
+  robot: {preset: d1, base: [0, 0, 0], lift: 0.10, neck: {pan: 0.35, tilt: 0.65}}
   fixtures:
     - {name: table, type: box, size: [0.60, 1.00, 0.74], pos: [0.63, 0.0, 0.37], color: wood, label: table}
   cameras:
@@ -20,7 +19,6 @@ generator: omakase_bench.tasks.manipulation.coffee_pour.scene:coffee_pour
 monitor: omakase_bench.tasks.manipulation.coffee_pour.judge:PourMonitor
 params:
   arm: right
-  start: [0.38, -0.25, 1.00, 35]   # the pouring arm's ee start pose (TCP x, y, z in m, yaw in deg), as in ee.start
   server:
     # glass coffee server of the 600 ml class: 180 x 125 x 133 mm (W x D x H, handle to spout), filled
     # mass about 0.97 kg; size = body radius, height, handle reach, spout reach, handle thickness (m)
@@ -33,9 +31,9 @@ params:
     small: [0.035, 0.077, 0.028]
   cup: large
   cup_mass: 0.012
-  server_x: [0.44, 0.50]
-  server_y: [-0.30, -0.16]
-  spout_deg: [25, 45]           # direction the spout points in the base frame; the handle points opposite, back towards the arm
+  server_x: [0.46, 0.52]
+  server_y: [-0.30, -0.18]
+  spout_deg: [10, 25]           # direction the spout points in the base frame; the handle points opposite, back towards the hand
   cup_bearing_deg: [-8, 8]      # cup direction from the server, relative to the spout
   cup_distance: [0.18, 0.22]    # server centre to cup centre (m)
   table_margin: 0.02
@@ -63,11 +61,8 @@ ee:
     other arm stays where it is.
   horizon: 60
   row_steps: 6
-  # a step turns the yaw and the tilt by at most 10 deg: from the jaws-down start pose, a 30 deg change of tilt
-  # in one step has no IK solution near the D1's measured joints, 10 deg steps reach the level grasp
-  limits: {max_yaw_step_deg: 10}
   tilt: {max_deg: 90}
-  start: {right: [0.38, -0.25, 1.00, 35]}
-  start_path: staged
+  # no start pose: the arms stay at home, the right gripper level and pointing forward (row tilt 90)
+  pour: {max_hold_s: 5}
   views: {head: head, right: right_wrist}
 budget: {sim_seconds: 150, wall_seconds: 2400, api_calls: 600, model_calls: 80, usd: 1.5}
