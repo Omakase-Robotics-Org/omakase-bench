@@ -135,6 +135,7 @@ and without it lookups answer `no depth`.
 | `grip/packed_grid_pick` | ee, tools, code, scripted | the named cylinder of a 3 × 3 grid is lifted 100 mm with the jaw opening limited to 44 mm, no neighbour moved > 10 mm or tipped |
 | `team/block_relay` | ee, scripted | two robots in turns move their blocks into a shared zone (see "Tasks with several robots") |
 | `games/chess` | ee, scripted | two robots play a game of chess with a club-size Staunton set; the referee scores it (see "Chess between two robots") |
+| `manip/coffee_pour` (draft, in its package) | ee, scripted | the right arm takes a 0.97 kg glass coffee server by its handle, lifts it 30 mm, holds the spout lip inside a paper cup's rim (plan view) tilted at least 36° for 1 s, and sets the server down upright; the cup never tilts over 15° or moves over 30 mm; judged tick by tick (see "Coffee pour") |
 
 The `manip` tasks also require every object they ask to move to be gripped on
 the fingertip pads only (within the pad band of the robot preset).
@@ -145,9 +146,44 @@ small predicate vocabulary (`core/predicates.py`): `inside`, `held`,
 `distance_lt`, `upright`, `pressed`, `door_open`, `base_in_region`,
 `in_region`, `all`/`any`/`not`, and `python: module:function`. Tasks whose
 objects and goal are drawn together per episode name a `generator` function
-and score with `goal: module:function` (`tasks/manipulation/tabletop/generators.py`). A suite is
+and score with `goal: module:function` (`tasks/manipulation/tabletop/generators.py`). A task whose
+success depends on how the episode went names an episode monitor (`monitor: module:Class`, `core/monitor.py`)
+that sees the oracle snapshot after every control tick, and scores with `monitor: <check>`. A suite is
 identified by the SHA-256 of its YAML files and the predicate code; results
 record it, and runs with other seeds or realtime timing are marked unofficial.
+
+## Coffee pour
+
+`manip/coffee_pour` (`tasks/manipulation/coffee_pour/`, a draft defined by its package's `task.yaml`)
+mirrors a one-arm pour: a glass coffee server of the 600 ml class (180 × 125 × 133 mm handle to spout,
+0.97 kg filled, a loop handle whose grip band is 13 mm across, the spout opposite) and a paper cup (92 mm
+tall, 90 mm rim, 60 mm base; `params.cup: small` gives 77 mm, 70 mm rim, 56 mm base) on a 0.74 m table. The
+robot starts with both arms in `side_idle`; the left arm stays there, the torso lift at 0.10 m.
+
+- **Objects** (`objects/vessels.py`): scene shape types `jug` and `cup` built from primitives and one
+  convex frustum. Every collision geom of the jug is named `<name>.<part>` (`body`, `handle`, `spout`), and
+  the MuJoCo backend records each contact also under the part (`("server.handle", "right_pad0")` beside
+  `("server", "right_pad0")`), so a check can tell a grasp on the handle from one on the glass.
+- **Layouts** (`scene.py`): the server in x 0.44–0.50, y −0.30…−0.16 m with the spout at 25–45° (the handle
+  back towards the right arm), the cup 0.18–0.22 m from it in the spout's direction (±8°). A layout is
+  accepted only when the right arm can follow every waypoint of the reference pour from the task's start
+  pose, solved step by step from the joints of the step before as end-effector rows are.
+- **The pour** (`plan.py`): the gripper is level (row tilt 90°), pointing from the handle at the body, and
+  pinches the handle's outer bar; lowering the tilt turns the server about the jaw axis and the spout goes
+  down. The D1's right arm reaches the level grasp across the band; with the gripper pointing down, the
+  wrist joints (J6 ±60°, J7 ±90°) leave too little tilt to pour in most of it.
+- **Judge** (`judge.py`, an episode monitor): stages in order, `grasp` (both pads of one gripper on the
+  handle, no gripper contact with the body, lid or spout), `lift` (30 mm, pinched), `pour` (spout lip inside
+  the rim in plan view, tilt ≥ 36°, pinched, 1 s without a break), `set_down` (resting on the table within
+  6 mm of its start height, tilt ≤ 15°, at rest); faults `body_contact`, `dropped` (free flight above the
+  start height for 3 ticks, or tipped over without a gripper on it) and `cup`. The sub-goals report each
+  stage and `cup_ok`.
+- **Reference solution**: follows the waypoints through end-effector rows. 10/10 on the official seeds
+  0–9, 30/30 on seeds 0–29, 9/10 with the small cup (seeds 0–9).
+- **Grip contact**: the handle's geoms carry a torsional friction of 0.06 m and a stiff impedance
+  (`vessels.HANDLE_TORSION`, `HANDLE_SOLIMP`): MuJoCo resolves the pads on the band as one contact point
+  each, and with the pads' own 0.02 m the 13 N pinch of the D1's position servo lets the filled server turn
+  about 40° in the jaws as it is lifted (about 3° with these values).
 
 ## Arm home and start pose
 

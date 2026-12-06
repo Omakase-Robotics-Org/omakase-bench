@@ -559,3 +559,33 @@ every suite has one version.
 
 Verifier: the scripted reference solutions on every suite's own seeds (100 %), the scripted chess games
 and both king tours, after the re-freeze.
+
+## D26. A pour, judged over the episode (`manip/coffee_pour`, draft)
+
+A one-arm pour from a glass coffee server held by its handle into a paper cup. Three things it needed that
+no earlier task did:
+
+- **Episode monitors.** A pour is a pose held for a second, and the stages have an order; the final snapshot
+  shows neither. A task names `monitor: module:Class`; the session builds it per episode, hands it the
+  oracle snapshot after every control tick, and the `monitor` predicate asks it for a verdict by name.
+  Like `goal`, it is registered outside `predicates.py`, and `suite_hash` adds `core/monitor.py` and the
+  named module only for suites whose tasks name a monitor, so every published hash is unchanged.
+- **Contacts per object part.** "On the handle, not the glass" is a question about parts of one rigid body.
+  A collision geom named `<object>.<part>` adds a contact record under the part beside the object's own;
+  objects without such names record what they did before.
+- **A level grasp.** With the gripper pointing down, the D1's right arm has J6 (±60°) and J7 (±90°) near
+  their limits when the jaws close across a handle that points to the right, and too little tilt is left to
+  pour; layouts that pass the reach check were rare. With the gripper level (row tilt 90°) the arm reaches
+  the handle across the whole band, and lowering the tilt is the pour. The task also limits a step's yaw and
+  tilt change to 10° (`ee.limits.max_yaw_step_deg`): from the jaws-down start a 30° change of tilt in one
+  step had no IK solution near the measured joints.
+
+The handle's collision geoms carry a torsional friction of 0.06 m and a stiff impedance. MuJoCo resolves the
+pinch of two flat pads on the 13 mm band as one contact point per pad, and the D1's position-servo jaws
+squeeze it with about 13 N; with the pads' 0.02 m the filled 0.97 kg server (0.9 N m about the grip) turned
+about 40° in the jaws as it left the table. The mass stays that of a filled server.
+
+Verifier: judge tests on synthetic trajectories (each stage, a body grasp, a knocked or pushed cup, a pour
+too short, too shallow or beside the cup, a pour before the lift, a drop, a server tipped over, a set-down
+tilted or in the air); the reference solution 10/10 on the official seeds 0–9 and 30/30 on 0–29; a stand-in
+model that sends the reference rows through the `ee` agent succeeds.

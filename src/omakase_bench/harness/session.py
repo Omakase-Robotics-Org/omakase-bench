@@ -19,6 +19,7 @@ import numpy as np
 
 from ..core.backend import Backend, BackendUnsupported, OracleSnapshot
 from ..core import goal_predicates  # noqa: F401  (registers the ``goal`` predicate)
+from ..core.monitor import make_monitor   # also registers the ``monitor`` predicate
 from ..core.predicates import Verdict, evaluate
 from ..core.task import Episode
 
@@ -252,6 +253,10 @@ class Session:
         #: arm joint travel of the episode (``JointTravel``), recorded in the results
         self.travel = JointTravel(j for a in robot.arms.values() for j in a.joints)
         self.travel.update(backend.joint_positions())
+        #: the task's episode monitor (``monitor:``), fed the oracle snapshot after every control tick
+        self.monitor = make_monitor(self.task.raw, episode.values) if self.judged else None
+        if self.monitor is not None:
+            self.monitor.observe(backend.oracle())
         self.recorder.maybe_capture(backend, backend.sim_time(), force=True)
         if self.gripper:
             self._apply_gripper_limits(info)
@@ -298,6 +303,8 @@ class Session:
             if on_tick is not None:
                 on_tick(i * self.control_dt)
             self.backend.step(self.control_dt)
+            if self.monitor is not None:
+                self.monitor.observe(self.backend.oracle())
             t = self.backend.sim_time()
             self.recorder.maybe_capture(self.backend, t)
             self.travel.maybe_update(t, self.backend.joint_positions)
@@ -395,7 +402,7 @@ class Session:
 
     def context(self) -> dict[str, Any]:
         return {"footprint": self.footprint, "values": self.episode.values,
-                "params": self.task.raw.get("params", {})}
+                "params": self.task.raw.get("params", {}), "monitor": self.monitor}
 
     def success(self) -> Verdict:
         snap = self.backend.oracle()

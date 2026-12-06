@@ -38,10 +38,11 @@ def rgba(value: Any) -> tuple[float, float, float, float]:
 
 @dataclass(frozen=True)
 class Shape:
-    """A fixture (static) or a free object. ``type``: box | cylinder | sphere | tray | staunton.
+    """A fixture (static) or a free object. ``type``: box | cylinder | sphere | tray | staunton | jug | cup.
     ``size``: box/tray full extents (x, y, z); cylinder (radius, height); sphere (radius,);
     staunton (height, base diameter), a chess piece of the kind named by ``variant``
-    (:mod:`omakase_bench.objects.staunton`)."""
+    (:mod:`omakase_bench.objects.staunton`); jug (body radius, height, handle reach, spout reach, handle
+    thickness) and cup (rim radius, height, base radius), :mod:`omakase_bench.objects.vessels`."""
     name: str
     type: str
     size: tuple[float, ...]

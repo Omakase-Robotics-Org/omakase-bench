@@ -27,7 +27,8 @@ def test_every_task_definition_has_a_reference_solution():
 
 
 def test_a_published_task_is_defined_by_its_suites_copy_and_its_package_holds_the_code():
-    assert tasks.definitions() == []                    # no task is under development in a package
+    # the tasks under development are defined in their packages
+    assert tasks.definitions() == [ROOT / "manipulation" / "coffee_pour" / "task.yaml"]
     assert tasks.package_for("games/chess").definition is None
     assert find_task("games/chess").source.parent.name == "v1"
     assert tasks.package_for("manip/stack").definition is None

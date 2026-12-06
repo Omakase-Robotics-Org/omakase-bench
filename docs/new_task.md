@@ -69,7 +69,18 @@ success: {goal: "omakase_bench.tasks.manipulation.pick_place:placed"}   # (snaps
 params: {…}
 ```
 
-`tasks/manipulation/tabletop/generators.py` has examples of both. A task with several robots adds a
+`tasks/manipulation/tabletop/generators.py` has examples of both. When success depends on how the episode
+went and not only on where it ended (a pour held over a cup for a second, stages in order), name an episode
+monitor; the session builds it per episode and hands it the oracle snapshot after every control tick:
+
+```yaml
+monitor: omakase_bench.tasks.manipulation.coffee_pour.judge:PourMonitor   # Class(values, params)
+success: {monitor: success}                                                # Class.verdict("success")
+subgoals:
+  - {name: pour, pred: {monitor: pour}, weight: 0.4}
+```
+
+`tasks/manipulation/coffee_pour/judge.py` is the example. A task with several robots adds a
 `robots:` block, a `schedule:` and `referee: module:Class` (`core/team.py` documents the interface;
 `tasks/multi_robot/block_relay` is the small example, `tasks/games/chess` the large one).
 

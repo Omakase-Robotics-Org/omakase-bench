@@ -77,7 +77,7 @@ def suite_hash(directory: Path) -> str:
             h.update(f.read_bytes())
             modules.update(_code_refs(yaml.safe_load(f.read_text())))
     h.update(Path(predicates.__file__).read_bytes())
-    # a suite whose tasks name generator or goal functions also depends on that code
+    # a suite whose tasks name generator, goal or monitor code also depends on that code
     for mod in sorted(modules):
         h.update(mod.encode())
         h.update(Path(importlib.import_module(mod).__file__).read_bytes())
@@ -98,12 +98,14 @@ def _definition(task_id: str) -> Path:
 
 
 def _code_refs(raw: Any) -> set[str]:
-    """Modules named by ``generator`` and by ``goal`` predicates anywhere in a task file."""
+    """Modules named by ``generator``, ``monitor`` and by ``goal`` predicates anywhere in a task file."""
     out: set[str] = set()
     if isinstance(raw, Mapping):
         for k, v in raw.items():
-            if k in ("generator", "goal") and isinstance(v, str) and ":" in v:
+            if k in ("generator", "goal", "monitor") and isinstance(v, str) and ":" in v:
                 out.add(v.partition(":")[0])
+                if k == "monitor":
+                    out.add("omakase_bench.core.monitor")
             else:
                 out |= _code_refs(v)
     elif isinstance(raw, list):

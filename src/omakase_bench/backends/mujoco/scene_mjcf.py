@@ -91,6 +91,49 @@ def _staunton(body: ET.Element, asset: ET.Element, s: Shape) -> None:
                       rgba=color, friction=fr, group="3", mass="0", condim="4", solref="0.004 1", **OBJECT)
 
 
+#: sliding friction of the robot's finger pads (robot_mjcf.py), kept by parts that set their own torsion
+_PAD_SLIDING = 2.0
+
+
+def _vessel(body: ET.Element, asset: ET.Element, s: Shape) -> None:
+    """A jug or a cup (:mod:`omakase_bench.objects.vessels`): collision geoms named ``<name>.<part>``,
+    visual-only geoms for what the vessel holds."""
+    from ...objects import vessels
+    shape = vessels.Jug.of(s.size) if s.type == "jug" else vessels.Cup.of(s.size)
+    if s.type == "jug":
+        com, inertia = shape.mass_properties(s.mass)
+    else:
+        r = shape.rim_radius
+        com, inertia = np.zeros(3), np.array([s.mass * (3 * r * r + shape.height ** 2) / 12] * 2 + [s.mass * r * r / 2])
+    ET.SubElement(body, "inertial", pos=f(com), mass=f"{s.mass:g}", diaginertia=f(inertia))
+    color = rgba(s.color)
+    fr = f"{s.friction:g} 0.01 0.001"
+    for p in shape.prims(s.name):
+        extra = {"rgba": f(p.rgba or color)}
+        if p.type == "mesh":
+            mesh = f"{p.name}_mesh"
+            ET.SubElement(asset, "mesh", name=mesh, vertex=" ".join(f"{v:.6g}" for v in p.size))
+            extra["mesh"] = mesh
+        else:
+            extra["size"] = f(p.size)
+        if p.part:
+            if p.part == "handle" and p.rgba is None:
+                extra["rgba"] = "0.1 0.1 0.11 1"
+            if p.torsion is not None:
+                # the robot's finger pads take precedence in their contacts (priority 1, robot_mjcf.py); a part with
+                # its own torsional friction outranks them, with the pads' sliding friction
+                extra.update(friction=f"{_PAD_SLIDING:g} {p.torsion:g} 0.002", priority="2")
+            if p.solimp is not None:
+                extra["solimp"] = f(p.solimp)
+            else:
+                extra["friction"] = fr
+            ET.SubElement(body, "geom", name=p.name, type=p.type, pos=f(p.pos), condim="4",
+                          solref="0.004 1", mass="0", **extra, **OBJECT)
+        else:
+            ET.SubElement(body, "geom", name=p.name, type=p.type, pos=f(p.pos), group="1", mass="0", **extra,
+                          **NO_COLLIDE)
+
+
 def _button(world: ET.Element, a: Articulated) -> None:
     """A plate standing ``plate_thickness`` proud of its mount point, a lamp ring and a
     spring-loaded cap that slides into the plate along the mount's -x."""
@@ -232,6 +275,9 @@ def _add_scene(root: ET.Element, scene: SceneSpec) -> None:
         ET.SubElement(body, "freejoint", name=f"{s.name}_free")
         if s.type == "staunton":
             _staunton(body, asset, s)
+            continue
+        if s.type in ("jug", "cup"):
+            _vessel(body, asset, s)
             continue
         ET.SubElement(body, "inertial", pos="0 0 0", mass=f"{s.mass:g}",
                       diaginertia=f([s.mass * 0.4 * (max(s.size) / 2) ** 2] * 3))

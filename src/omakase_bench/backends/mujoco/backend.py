@@ -40,6 +40,7 @@ class MujocoBackend:
         self._contacts_ever: set[tuple[str, str]] = set()
         self._gripper_geoms: dict[int, str] = {}
         self._initial: dict[str, tuple[float, float, float]] = {}
+        self._geom_part: dict[int, str] = {}
         self.visual = visual or None
         #: (name prefix, preset, placement) per robot; one entry with prefix "" for a single robot
         self._team: list[tuple[str, RobotSpec, RobotPlacement | None]] = []
@@ -352,6 +353,12 @@ class MujocoBackend:
             owner_of_body[b] = owner
         self._geom_owner = [("floor" if m.geom(g).name == "floor" else owner_of_body[int(m.geom_bodyid[g])])
                             for g in range(m.ngeom)]
+        # an object's collision geom named <object>.<part>[.<k>] (objects/vessels.py) also reports its part
+        self._geom_part: dict[int, str] = {}
+        for g in range(m.ngeom):
+            owner, name = self._geom_owner[g], m.geom(g).name
+            if owner in scene_names and name.startswith(owner + ".") and len(name) > len(owner) + 1:
+                self._geom_part[g] = f"{owner}.{name[len(owner) + 1:].split('.')[0]}"
         self._pad_names = {v for v in pads.values()}
 
     def _apply_mimics(self) -> None:
@@ -359,12 +366,16 @@ class MujocoBackend:
             self.data.qpos[fa] = off + mult * self.data.qpos[la]
 
     def _pairs(self):
+        """Owner pairs of the current contacts; a contact on an object part also yields the part's pair."""
         d = self.data
         for i in range(d.ncon):
             c = d.contact[i]
             a, b = self._geom_owner[c.geom1], self._geom_owner[c.geom2]
             if a != b:
                 yield a, b
+                pa, pb = self._geom_part.get(c.geom1), self._geom_part.get(c.geom2)
+                if pa or pb:
+                    yield pa or a, pb or b
 
     @staticmethod
     def _norm(a: str, b: str) -> list[tuple[str, str]]:
@@ -440,6 +451,9 @@ class MujocoBackend:
                     continue
             part = f"{self._gripper_geoms[g]}_offpad"
             self._contacts_ever.update(((obj, part), (part, obj)))
+            piece = self._geom_part.get(g2 if g == g1 else g1)
+            if piece:
+                self._contacts_ever.update(((piece, part), (part, piece)))
 
     def _held(self) -> dict[str, str]:
         cur = self._current_contacts()

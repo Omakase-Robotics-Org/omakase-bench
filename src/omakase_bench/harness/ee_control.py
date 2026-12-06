@@ -255,6 +255,29 @@ def lean_axis(closing: np.ndarray) -> np.ndarray:
     return n
 
 
+def lean_turn(closing: np.ndarray, approach: np.ndarray, tilt_deg: float) -> np.ndarray:
+    """The rotation that leans a gripper by ``tilt_deg`` about its jaw-closing axis, positive towards
+    :func:`lean_axis`: what a row's ``t<deg>`` applies to the straight-down orientation of its yaw. A body
+    held rigidly in the jaws turns by the same rotation about the fingertip centre."""
+    axis = np.asarray(closing, float) / np.linalg.norm(closing)
+    if np.dot(np.cross(axis, approach), lean_axis(closing)) < 0:
+        axis = -axis
+    t = math.radians(tilt_deg)
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return np.eye(3) + math.sin(t) * k + (1 - math.cos(t)) * (k @ k)
+
+
+def row_rotation(kin: Kinematics, arm: str, yaw_deg: float, tilt_deg: float = 0.0) -> np.ndarray:
+    """The TCP orientation a row's yaw and tilt ask for: straight down at that yaw, leaned by the tilt."""
+    hand = kin.spec.hand_of(arm)
+    rot = kin.named_rotation(arm, "down", math.radians(yaw_deg + hand.yaw_zero_deg))
+    if not tilt_deg:
+        return rot
+    closing = rot @ kin._closing_local[hand.name]
+    approach = rot @ np.array(hand.approach_axis, float)
+    return lean_turn(closing, approach, tilt_deg) @ rot
+
+
 @dataclass(frozen=True)
 class WholeBody:
     """What an ee task lets the subject move besides the arms (task YAML ``ee.whole_body``), with the
@@ -384,19 +407,7 @@ class EEController:
         return [int(round(math.degrees(q[j]))) for j in self.spec.arms[arm].joints]
 
     def _rotation(self, arm: str, yaw_deg: float, tilt_deg: float = 0.0) -> np.ndarray:
-        rot = self.kin.named_rotation(arm, "down", math.radians(yaw_deg + self.spec.hand_of(arm).yaw_zero_deg))
-        if not tilt_deg:
-            return rot
-        hand = self.spec.hand_of(arm)
-        closing = rot @ self.kin._closing_local[hand.name]
-        approach = rot @ np.array(hand.approach_axis, float)
-        axis = closing / np.linalg.norm(closing)
-        if np.dot(np.cross(axis, approach), lean_axis(closing)) < 0:
-            axis = -axis
-        t = math.radians(tilt_deg)
-        k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
-        turn = np.eye(3) + math.sin(t) * k + (1 - math.cos(t)) * (k @ k)
-        return turn @ rot
+        return row_rotation(self.kin, arm, yaw_deg, tilt_deg)
 
     def tilt(self, arm: str, q: Mapping[str, float] | None = None) -> float:
         """Measured tilt (deg): the angle of the approach axis from straight down, positive when the

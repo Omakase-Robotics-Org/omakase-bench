@@ -1,0 +1,73 @@
+id: manip/coffee_pour
+version: 0.1.0
+title: Pour coffee from a server into a paper cup
+status: draft
+interfaces: [ee, scripted]
+instruction: "{goal}"
+scene:
+  # both arms start held out beside the torso (side_idle), clear of the server, whose handle points back
+  # towards the right arm; the left arm stays there
+  robot: {preset: d1, base: [0, 0, 0], lift: 0.10, neck: {pan: 0.35, tilt: 0.65}, home: side_idle}
+  fixtures:
+    - {name: table, type: box, size: [0.60, 1.00, 0.74], pos: [0.63, 0.0, 0.37], color: wood, label: table}
+  cameras:
+    showcase: {pos: [1.25, -0.75, 1.30], lookat: [0.42, -0.12, 0.86], fovy: 42}
+    top: {pos: [0.45, -0.12, 1.9], lookat: [0.45, -0.12, 0.74], fovy: 40}
+# The server and the cup are placed by the generator: in a band in front of the pouring arm, the handle
+# towards that arm's side, the spout towards the cup. A layout is accepted only when every waypoint of the
+# reference pour has an IK solution at the scene's torso lift (scene.py).
+generator: omakase_bench.tasks.manipulation.coffee_pour.scene:coffee_pour
+monitor: omakase_bench.tasks.manipulation.coffee_pour.judge:PourMonitor
+params:
+  arm: right
+  start: [0.38, -0.25, 1.00, 35]   # the pouring arm's ee start pose (TCP x, y, z in m, yaw in deg), as in ee.start
+  server:
+    # glass coffee server of the 600 ml class: 180 x 125 x 133 mm (W x D x H, handle to spout), filled
+    # mass about 0.97 kg; size = body radius, height, handle reach, spout reach, handle thickness (m)
+    size: [0.0625, 0.133, 0.042, 0.013, 0.013]
+    mass: 0.97
+    color: [0.80, 0.88, 0.92, 0.35]
+  cups:
+    # rim radius, height, base radius (m): a 90 mm-rim paper cup and a smaller 70 mm-rim one
+    large: [0.045, 0.092, 0.030]
+    small: [0.035, 0.077, 0.028]
+  cup: large
+  cup_mass: 0.012
+  server_x: [0.44, 0.50]
+  server_y: [-0.30, -0.16]
+  spout_deg: [25, 45]           # direction the spout points in the base frame; the handle points opposite, back towards the arm
+  cup_bearing_deg: [-8, 8]      # cup direction from the server, relative to the spout
+  cup_distance: [0.18, 0.22]    # server centre to cup centre (m)
+  table_margin: 0.02
+  judge:
+    lift_m: 0.030
+    pour_tilt_deg: 36
+    pour_seconds: 1.0
+    upright_deg: 15
+    cup_tilt_deg: 15
+    cup_move_m: 0.030
+success: {monitor: success}
+subgoals:
+  - {name: grasp, pred: {monitor: grasp}, weight: 0.2}
+  - {name: lift, pred: {monitor: lift}, weight: 0.2}
+  - {name: pour, pred: {monitor: pour}, weight: 0.4}
+  - {name: set_down, pred: {monitor: set_down}, weight: 0.2}
+  - {name: cup_ok, pred: {monitor: cup_ok}, weight: 0.0}
+ee:
+  rules: >-
+    Pick the coffee server up by its handle (pinch the handle between the fingertip pads; touching the
+    glass body, the lid or the spout with a gripper fails the task), lift it at least 30 mm, pour, and put it
+    back down upright (tilted at most 15 degrees) on the table without dropping it. A pour counts when the
+    spout lip is inside the cup's rim seen from above while the server is tilted at least 36 degrees, for
+    1 s without a break. The cup must not tilt more than 15 degrees or move more than 30 mm at any time. The
+    other arm stays where it is.
+  horizon: 60
+  row_steps: 6
+  # a step turns the yaw and the tilt by at most 10 deg: from the jaws-down start pose, a 30 deg change of tilt
+  # in one step has no IK solution near the D1's measured joints, 10 deg steps reach the level grasp
+  limits: {max_yaw_step_deg: 10}
+  tilt: {max_deg: 90}
+  start: {right: [0.38, -0.25, 1.00, 35]}
+  start_path: staged
+  views: {head: head, right: right_wrist}
+budget: {sim_seconds: 150, wall_seconds: 2400, api_calls: 600, model_calls: 80, usd: 1.5}

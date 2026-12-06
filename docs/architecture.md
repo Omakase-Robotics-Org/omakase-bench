@@ -38,6 +38,7 @@ src/omakase_bench/
     suite.py              Suite, suite hash, frozen suites, task lookup by id
     predicates.py         success vocabulary (its bytes are part of every suite hash)
     goal_predicates.py    `goal: module:function` success checks
+    monitor.py            `monitor: module:Class` episode monitors and the `monitor` predicate
     team.py               several robots in one scene: TeamSpec, turn schedule, Referee protocol
     runner.py results.py stats.py scene_logic.py
   harness/
@@ -82,6 +83,7 @@ src/omakase_bench/
       touch_cube/  press_button/
       tabletop/           chess_move, stack, sort, clutter_pick
       packed_grid/
+      coffee_pour/        task.yaml (draft), scene, plan, judge (an episode monitor), reference pour
     mobile_manipulation/
       elevator_call/
     multi_robot/
@@ -132,6 +134,7 @@ A task package holds:
 | definition | `task.yaml` | scene, variation per seed, instruction, success, sub-goals, budget, interfaces |
 | scene build | `generator: module:function` in the YAML | scenes that independent distributions cannot describe |
 | success | predicates in the YAML, or `goal: module:function` | scoring from the oracle snapshot |
+| episode monitor | `monitor: module:Class` in the YAML, `{monitor: <check>}` predicates | success that depends on the whole episode (a stage held for a second), from the snapshot after every control tick |
 | referee | `referee: module:Class` in the YAML | multi-robot tasks: turn order, rulings, final result |
 | observation | `interfaces:`, `ee.views`, scene cameras in the YAML | what a subject receives |
 | prompt text | `instruction`, `ee.rules` in the YAML; text built by the generator | task-specific model-facing text |
