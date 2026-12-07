@@ -24,7 +24,7 @@ Task YAML, ``ee`` block (all optional but ``views``):
     rules        what the task demands beyond the episode's instruction (prepended to it)
     limits       EELimits fields (step size, yaw step, IK tolerances, step time)
     ik           name of the IK solver of the row steps (default ``dls``; ``ee_control.register_ik_solver``)
-    grasp        depth_min and margin (m) of the grasp-depth guidance
+    grasp        depth_min and margin (m) of the grasp-depth guidance; guidance: false leaves it out
     tilt         {max_deg: N}: rows may tilt the gripper about its jaw-closing axis (``t<deg>``)
     row_steps    a row is repeated for up to this many steps until the fingertips arrive (default 1)
     say          keywords of referee lines (``move: e4``, ``done``) a reply may contain; the session's
@@ -43,7 +43,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import numpy as np
 
@@ -81,6 +81,8 @@ class EEConfig:
     #: kept from the pad band for position error of a camera-derived height (m)
     grasp_depth_min: float = 0.010
     grasp_margin: float = 0.007
+    #: state the grasp-depth guidance in the prompt (``ee.grasp.guidance``; off to measure a model without it)
+    grasp_guidance: bool = True
     #: largest tilt of tilted grasps (deg); 0: the gripper always points straight down
     tilt_max_deg: float = 0.0
     #: steps a row may take until its target is reached
@@ -110,6 +112,7 @@ class EEConfig:
                    views=views, view_width=int(d.pop("view_width", 320)), window=int(d.pop("window", 8)),
                    lookups=bool(d.pop("lookups", True)), rules=" ".join(str(d.pop("rules", "")).split()), limits=EELimits.from_mapping(d.pop("limits", None)),
                    grasp_depth_min=float(grasp.get("depth_min", 0.010)), grasp_margin=float(grasp.get("margin", 0.007)),
+                   grasp_guidance=bool(grasp.get("guidance", True)),
                    tilt_max_deg=float((d.pop("tilt", None) or {}).get("max_deg", 0.0)),
                    row_steps=int(d.pop("row_steps", 1)), say=tuple(str(k).lower() for k in d.pop("say", ()) or ()),
                    body=WholeBody.from_mapping(d.pop("whole_body", None), d.pop("base_noise", None)),
@@ -145,9 +148,14 @@ class EEAgent:
     kind = "agent"
     interface = "ee"
 
-    def __init__(self, model: ModelAdapter, spec: str):
+    def __init__(self, model: ModelAdapter, spec: str,
+                 controller_factory: Callable[[Session, EELimits], EEController] | None = None, name: str = ""):
+        """``controller_factory`` builds the controller that executes the rows (default
+        :class:`EEController`): an EEController subclass that changes how a row is executed, such as a
+        local controller under the model, plugs in here. ``name`` replaces the subject name."""
         self.model, self.spec = model, spec
-        self.name = f"{spec}:ee"
+        self.controller_factory = controller_factory or EEController
+        self.name = name or f"{spec}:ee"
 
     def card(self) -> SubjectCard:
         return SubjectCard(self.name, self.kind, self.interface, model=self.spec,
@@ -258,7 +266,7 @@ class EEAgent:
                      "observation row shows the measured tilt after the yaw.")
         lines.append(grip)
         travel = hand.fingertip_offset[1] - hand.fingertip_offset[0]
-        if hand.pad_band > 0:
+        if hand.pad_band > 0 and cfg.grasp_guidance:
             lo_d, hi_d = _mm(cfg.grasp_depth_min), _mm(hand.pad_band - travel - cfg.grasp_margin)
             lines.append(
                 f"Grasp depth: closing lowers the jaw tips by up to {_mm(travel)} mm, so the contact reaches higher "
@@ -450,7 +458,7 @@ class EEAgent:
             cfg = replace(cfg, lookups=False)
             session.log("ee_lookups_off", reason="the backend has no depth_camera capability"
                         if not hasattr(session.backend, "render_depth") else "none of the task's views has a depth camera")
-        controller = EEController(session, cfg.limits)
+        controller = self.controller_factory(session, cfg.limits)
         controller.max_tilt_deg = cfg.tilt_max_deg
         controller.body = cfg.body
         controller.body_notes = []
