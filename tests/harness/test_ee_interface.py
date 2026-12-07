@@ -245,3 +245,35 @@ def test_without_ee_transcript_a_model_call_is_logged_as_before(chess):
                                       "seconds", "text"}
     session.after_model_call(input_tokens=1, output_tokens=1, seconds=2.0, text="a: L hold", thinking="t", prompt="p")
     assert session.trace[-1]["thinking"] == "t" and session.trace[-1]["prompt"] == "p"
+
+
+def test_ee_agent_runs_rows_through_a_controller_factory(tmp_path):
+    """The rows go to the controller the factory builds; the default is EEController."""
+    from omakase_bench.harness.ee_control import EEController
+    built = []
+
+    class Counting(EEController):
+        def __init__(self, session, limits):
+            super().__init__(session, limits)
+            self.rows = 0
+            built.append(self)
+
+        def step(self, row):
+            self.rows += 1
+            return super().step(row)
+
+    model = _Model()
+    agent = EEAgent(model, "fake/model", controller_factory=Counting, name="fake/model:ee+counting")
+    model.agent = agent
+    ep = _run(tmp_path, [agent], "manip/chess_move")["episodes"][0]
+    assert ep["subject"] == "fake/model:ee+counting" and ep["success"]
+    assert len(built) == 1 and built[0].rows >= 1
+    assert EEAgent(model, "fake/model").controller_factory is EEController
+
+
+def test_grasp_guidance_can_be_left_out():
+    from omakase_bench.subjects.ee_agent import EEConfig
+    from omakase_bench.robots.spec import load_robot
+    robot = load_robot("d1")
+    assert EEConfig.from_task({"ee": {}}, robot).grasp_guidance
+    assert not EEConfig.from_task({"ee": {"grasp": {"guidance": False}}}, robot).grasp_guidance
