@@ -139,7 +139,8 @@ def test_earlier_openai_models_keep_their_request():
     assert kw["instructions"] == "SYSTEM" and kw["input"][0]["role"] == "user"
     assert kw["input"][0]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
     from omakase_bench.models.openai import generation
-    assert [generation(m) for m in ("gpt-6.2-astra", "gpt-10.1", "gpt-5", "o4-mini")] == [(6, 2), (10, 1), (5, 0), (0, 0)]
+    assert [generation(m) for m in ("gpt-6.2-astra", "gpt-6.3-astra", "gpt-10.1", "gpt-5", "o4-mini")] == [
+        (6, 2), (6, 3), (10, 1), (5, 0), (0, 0)]
 
 
 def test_openai_cache_reads_and_writes_are_costed_once_each_at_their_own_rate():
@@ -155,8 +156,9 @@ def test_openai_cache_reads_and_writes_are_costed_once_each_at_their_own_rate():
     assert _reply("gpt-6.2-astra", {"input_tokens": 915_091, "output_tokens": 5_439}).usage.usd == pytest.approx(
         7.538, abs=0.001)
     from omakase_bench.models.pricing import PRICES
-    p = PRICES["openai/gpt-6.2-astra"]
-    assert (p.input, p.output, p.cached_input, p.cache_write, p.assumed) == (8.0, 40.0, 0.40, 10.0, False)
+    for model in ("openai/gpt-6.2-astra", "openai/gpt-6.3-astra"):
+        p = PRICES[model]
+        assert (p.input, p.output, p.cached_input, p.cache_write, p.assumed) == (8.0, 40.0, 0.40, 10.0, False)
 
 
 # --- readable thinking summaries (opt-in per request) --------------------------------------------------------

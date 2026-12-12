@@ -97,6 +97,8 @@ text-only reply once, then ends the episode.
 Costs come from a price table (USD per million tokens) of first-party list
 prices: Anthropic models, and `openai/gpt-6.2-astra` at $8 in, $40 out, $0.40
 cached input, $10 for a 30-minute cache write and twice that for a 12-hour one;
+`openai/gpt-6.3-astra` at the same rates (from price aggregators: OpenAI publishes
+no price page for it; the cache write is taken from the 6.2 entry);
 `google/gemini-4-neon` at $3 in, $15 out (thinking included) and $0.15 cached input,
 with no cache-write charge (Gemini caches implicitly).
 A model without an entry is costed with a default marked `assumed`, which the
