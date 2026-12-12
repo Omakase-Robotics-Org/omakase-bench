@@ -21,6 +21,52 @@ on the suites as published (`suites/frozen.yaml`).
 Two D1 robots at one board, one model per robot, the `ee` interface: each model sees its own cameras, names
 its move to the referee and moves the pieces with its arms. No demonstrations.
 
+### gpt-6.3-astra against gemini-4-neon on `games@1`
+
+The published rule (1 minute per restored position, no fault limit, 4 replies to correct). White
+`openai/gpt-6.3-astra` (`reasoning=medium`, `reasoning_summary=detailed`), Black `google/gemini-4-neon`
+(the model's default thinking level), played to the end, nothing adjudicated.
+
+| | |
+| --- | --- |
+| Result | 1-0, Black lost on time during its 19th move |
+| Half-moves | 37 (and Black's `19... Qxf4`, named and accepted, not completed) |
+| Simulated time | 1045 s |
+| Commit played on | `f72b9f0` |
+| PGN | [chess_game6_astra63_vs_neon_games1.pgn](chess_game6_astra63_vs_neon_games1.pgn) |
+
+| | White | Black |
+| --- | --- | --- |
+| Model | gpt-6.3-astra | gemini-4-neon |
+| Moves | 19 | 18 |
+| Illegal move attempts | 0 | 0 |
+| Manipulation faults | 0 | 0 |
+| Clock taken by fault penalties | 0 s | 0 s |
+| Pieces knocked over | 0 | 0 |
+| Pieces the referee restored | 0 | 0 |
+| Corrections after "done" | 0 | 0 |
+| Captures | 3 | 1 |
+| Turns with a hand-over between the arms | 0 | 0 |
+| Contacts between the robots | 0 | 0 |
+| Thinking time (model calls) | 405 s | 4055 s |
+| Execution time (simulated) | 118 s | 121 s |
+| Clock left of 3600 s + 30 s per move | 3647 s | 0 s |
+| Model calls | 184 | 208 |
+| Input tokens (of which cached) | 860 887 (610 109) | 1 249 912 (167 367) |
+| Output tokens | 5 172 | 426 507 |
+| Cost | $2.60 | $9.67 |
+| Average centipawn loss | 23.7 | 7.7 |
+| Inaccuracies / mistakes / blunders | 1 / 2 / 0 | 1 / 0 / 0 |
+
+Black thought for 82 to 191 s per move over its first 18 moves (White 12 to 37 s), so its clock went from
+3600 s to 1971 s while White's stayed above 3600 s. On `19... Qxf4` the captured bishop did not stand
+upright in its capture slot, and the 52 model calls of that turn (1979 s, 41 steps) went to standing it
+up; the flag fell before Black wrote `done`. The engine's evaluation after `19. Bxf4` was 2.8 pawns in
+Black's favour.
+
+The largest losses by the engine's count: for White `17. Nf3` (it prefers `Ng4`, 139 cp), `19. Bxf4` (`d4`,
+115 cp) and `18. c4` (`Ng3`, 87 cp); for Black `16... Bf6` (`Bd6`, 52 cp).
+
 ### A game on `games@1` as published
 
 The published rule: a position the referee has to restore takes 1 minute from the mover's clock, no number

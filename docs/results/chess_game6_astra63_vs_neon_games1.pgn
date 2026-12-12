@@ -1,0 +1,10 @@
+[Event "omakase-bench games/chess (games@1)"]
+[Site "MuJoCo simulation"]
+[Date "2026.12.11"]
+[Round "6"]
+[White "gpt-6.3-astra (robot a)"]
+[Black "gemini-4-neon (robot b)"]
+[Result "1-0"]
+[Termination "black lost on time"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. d3 b5 6. Bb3 Be7 7. a4 Bb7 8. O-O d6 9. c3 O-O 10. Nbd2 Na5 11. Bc2 c5 12. Re1 Qc7 13. h3 Rfe8 14. Nf1 d5 15. exd5 Nxd5 16. Nxe5 Bf6 17. Nf3 b4 18. c4 Nf4 19. Bxf4 1-0
