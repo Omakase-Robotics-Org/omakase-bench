@@ -24,6 +24,9 @@ from ..core.predicates import Verdict, evaluate
 from ..core.task import Episode
 
 TIME_MODES = ("lockstep", "realtime")
+#: task YAML ``posture``: absent or off (stock IK, metrics only), prefer (posture IK, out-of-band moves
+#: reported), require (posture IK, out-of-band moves refused); prefer and require enforce coupled limits
+POSTURE_MODES = ("off", "prefer", "require")
 #: the end effectors settle at the task's start shape before the subject starts: until every joint
 #: is within START_TOLERANCE of its target (m or rad), for at most START_SECONDS of simulated time
 #: characters of a call's prompt and thinking summary kept in the trace
@@ -100,6 +103,9 @@ class Recorder:
     joints: tuple[str, ...] = ()
     #: when set, frames are written to this mp4 as they are captured and not kept in memory
     stream_to: Any = None
+    #: called as ``check(backend, t)`` with every captured frame; its rows go to ``extra["check"]``
+    #: (:class:`~omakase_bench.harness.frame_gate.FrameCheck`)
+    check: Any = None
     _next: float = 0.0
     _writer: Any = None
     last: Any = None
@@ -117,6 +123,8 @@ class Recorder:
         if self.joints:
             q = backend.joint_positions()
             self.extra.setdefault("joints", []).append([round(float(q[j]), 4) for j in self.joints])
+        if self.check is not None:
+            self.extra.setdefault("check", []).append(self.check(backend, t))
         if self.stream_to is not None:
             if self._writer is None:
                 import imageio.v2 as imageio
@@ -220,6 +228,117 @@ class JointTravel:
                     "swings_over_90": self.swings[j]} for j in self.joints}
 
 
+class PostureRecord:
+    """Per-episode posture metrics (``docs/design/tool_use_posture.md`` section 2.3), sampled every ``period``
+    seconds of simulated time for every arm away from its home pose (a joint more than ``away`` rad from
+    home): the share of samples inside the posture band and with the elbow above the shoulder (arms that
+    declare ``posture``), the share past a coupled joint limit (robots that declare ``coupled_limits``), and
+    the largest excursion of the arm's first joint from home. Reported, never scored."""
+
+    def __init__(self, robot, period: float = 0.1, away: float = 0.05):
+        from .kinematics.model import Kinematics
+        from .kinematics.posture_ik import PostureFrames
+        self.robot, self.period, self.away = robot, period, away
+        self.kin = Kinematics(robot)
+        self.frames = PostureFrames(self.kin)
+        self.arms = {n: a for n, a in robot.arms.items()}
+        self.n = {n: 0 for n in self.arms}
+        self.band = {n: 0 for n in self.arms}
+        self.above = {n: 0 for n in self.arms}
+        self.coupled = {n: 0 for n in self.arms}
+        self.j1 = {n: 0.0 for n in self.arms}
+        self._next = 0.0
+
+    @staticmethod
+    def wanted(robot) -> bool:
+        return bool(robot.coupled_limits) or any(a.posture is not None for a in robot.arms.values())
+
+    def maybe_update(self, t: float, q: Callable[[], Mapping[str, float]]) -> None:
+        if t + 1e-9 >= self._next:
+            self.update(q())
+            self._next = t + self.period
+
+    def update(self, q: Mapping[str, float]) -> None:
+        from .kinematics.posture import in_band
+        from .kinematics.posture_ik import coupled_share_excess
+        moved = False
+        for name, arm in self.arms.items():
+            cur = np.array([q[j] for j in arm.joints])
+            home = np.array(arm.home)
+            if float(np.max(np.abs(cur - home))) < self.away:
+                continue
+            if not moved:
+                self.kin.set_q(q)
+                moved = True
+            self.n[name] += 1
+            if name in self.frames.arms:
+                m = self.frames.metrics(name)
+                self.band[name] += in_band(m, self.frames.band[name])
+                self.above[name] += m.h_e > 0.0
+            self.coupled[name] += coupled_share_excess(self.robot, q, arm.joints)
+            self.j1[name] = max(self.j1[name], abs(float(cur[0] - home[0])))
+
+    def to_json(self) -> dict[str, Any]:
+        arms = {}
+        for name in self.arms:
+            n = self.n[name]
+            if not n:
+                continue
+            row: dict[str, Any] = {"samples": n, "j1_excursion_deg": round(math.degrees(self.j1[name]), 1),
+                                   "coupled_limit_share": round(self.coupled[name] / n, 4)}
+            if name in self.frames.arms:
+                row["in_band_share"] = round(self.band[name] / n, 4)
+                row["elbow_above_shoulder_share"] = round(self.above[name] / n, 4)
+            arms[name] = row
+        n = sum(self.n.values())
+        out: dict[str, Any] = {"arms": arms, "samples": n}
+        if n:
+            postured = [a for a in arms if a in self.frames.arms]
+            m = sum(self.n[a] for a in postured)
+            if m:
+                out["in_band_share"] = round(sum(self.band[a] for a in postured) / m, 4)
+                out["elbow_above_shoulder_share"] = round(sum(self.above[a] for a in postured) / m, 4)
+            out["coupled_limit_share"] = round(sum(self.coupled.values()) / n, 4)
+            out["j1_excursion_deg"] = round(math.degrees(max(self.j1[a] for a in arms)), 1)
+        return out
+
+
+class GuardRecord:
+    """Per-episode motion-guard record (:mod:`omakase_bench.robots.guard`): the robot's guard evaluated on the
+    configuration of every control tick (re-evaluated once a joint has moved ``tol`` rad), with the smallest
+    clearances seen and the ticks the guard would refuse. Reported, never scored."""
+
+    def __init__(self, robot, tol: float = 0.002):
+        self.guard = robot.motion_guard()
+        self.joints = [j for a in robot.arms.values() for j in a.joints]
+        self.tol = tol
+        self.body = self.arm_arm = self.self_ = math.inf
+        self.ticks = self.refused = 0
+        self.first: tuple[float, str] | None = None
+        self._last: np.ndarray | None = None
+        self._ok = True
+
+    def update(self, t: float, q: Mapping[str, float]) -> None:
+        cur = np.array([q[j] for j in self.joints])
+        self.ticks += 1
+        if self._last is None or float(np.max(np.abs(cur - self._last))) > self.tol:
+            c = self.guard.check(q)
+            self._last, self._ok = cur, c.ok
+            self.body, self.arm_arm, self.self_ = min(self.body, c.body), min(self.arm_arm, c.arm_arm), \
+                min(self.self_, c.self_)
+            if not c.ok and self.first is None:
+                self.first = (t, c.violations[0])
+        self.refused += not self._ok
+
+    def to_json(self) -> dict[str, Any]:
+        r = lambda v: None if v == math.inf else round(v * 1000, 1)
+        out: dict[str, Any] = {"min_body_mm": r(self.body), "min_arm_arm_mm": r(self.arm_arm),
+                               "min_self_mm": r(self.self_), "ticks": self.ticks, "refused_ticks": self.refused}
+        if self.first is not None:
+            out["first_refusal"] = {"t": round(self.first[0], 2), "reason": self.first[1]}
+        return out
+
+
 class Session:
     def __init__(self, episode: Episode, backend: Backend, robot, *, recorder: Recorder | None = None,
                  run_budget: RunBudget | None = None, time_mode: str = "lockstep",
@@ -249,10 +368,20 @@ class Session:
         #: arm -> end-effector limits of the task; empty = the hardware range
         self.gripper = dict(self.task.gripper)
         self._limited_arms = [(self.robot.hand_of(arm), lim) for arm, lim in self.gripper.items()]
+        self.posture_mode = posture_mode(self.task.raw, robot)
+        #: arm -> its joints, for the coupled-limit check of command_joints (tasks that opt into posture)
+        self._coupled_arms = ({n: a.joints for n, a in robot.arms.items()}
+                              if self.posture_mode != "off" and robot.coupled_limits else {})
         self.api = RobotAPI(self)
         #: arm joint travel of the episode (``JointTravel``), recorded in the results
         self.travel = JointTravel(j for a in robot.arms.values() for j in a.joints)
         self.travel.update(backend.joint_positions())
+        #: posture metrics of the episode (``PostureRecord``), for robots that declare posture or coupled limits
+        self.posture = PostureRecord(robot) if PostureRecord.wanted(robot) else None
+        #: the robot's motion guard: measured on every tick of every episode, enforced on joint commands in
+        #: tasks that opt into posture (published suites keep their behaviour)
+        self.guard = GuardRecord(robot) if robot.motion_guard() is not None else None
+        self._guarded = self.guard is not None and self.posture_mode != "off"
         #: the task's episode monitor (``monitor:``), fed the oracle snapshot after every control tick
         self.monitor = make_monitor(self.task.raw, episode.values) if self.judged else None
         if self.monitor is not None:
@@ -264,16 +393,58 @@ class Session:
     # --- joint commands ----------------------------------------------------------
     def command_joints(self, targets: Mapping[str, float]) -> list[str]:
         """Send joint targets with every end-effector joint held inside the task's limits.
-        Returns a note per clamp, such as ``left: opening clamped to 40 mm``."""
+        Returns a note per clamp, such as ``left: opening clamped to 40 mm``. In a task that opts into
+        posture the arm targets of an arm past a coupled joint limit are not sent (``right: wrist limit``)."""
+        notes: list[str] = []
+        if self._coupled_arms:
+            targets, notes = self._coupled_check(targets)
+        if self._guarded:
+            targets, refused = self._guard_check(targets)
+            notes += refused
         if not self._limited_arms:
             self.backend.command_joints(targets)
-            return []
-        out, notes = dict(targets), []
+            return notes
+        out = dict(targets)
         for ee, lim in self._limited_arms:
             out, clamped = lim.clamp_joint_targets(ee, out)
             notes += [f"{lim.arm}: {n}" for n in clamped]
         self.backend.command_joints(out)
         return notes
+
+    def _coupled_check(self, targets: Mapping[str, float]) -> tuple[dict[str, float], list[str]]:
+        from .kinematics.posture_ik import coupled_violation
+        out, notes = dict(targets), []
+        q = None
+        for arm, joints in self._coupled_arms.items():
+            if not any(j in targets for j in joints):
+                continue
+            q = q or self.backend.joint_positions()
+            full = {j: targets.get(j, q[j]) for j in joints}
+            if coupled_violation(self.robot, full, joints):
+                for j in joints:
+                    out.pop(j, None)
+                notes.append(f"{arm}: wrist limit")
+        return out, notes
+
+    def _guard_check(self, targets: Mapping[str, float], step: float = math.radians(2.0)
+                     ) -> tuple[dict[str, float], list[str]]:
+        """Drop the arm targets the robot's motion guard refuses: the target configuration, or the straight
+        joint-space path to it sampled every ``step`` rad (the robot's controller checks the swept path)."""
+        guard = self.robot.motion_guard()
+        q = self.backend.joint_positions()
+        arms = [n for n, a in self.robot.arms.items() if any(j in targets for j in a.joints)]
+        if not arms:
+            return dict(targets), []
+        joints = [j for n in arms for j in self.robot.arms[n].joints]
+        start = np.array([q[j] for j in joints])
+        goal = np.array([targets.get(j, q[j]) for j in joints])
+        n = max(1, int(math.ceil(float(np.max(np.abs(goal - start))) / step)))
+        for k in range(1, n + 1):
+            c = guard.check({**q, **dict(zip(joints, start + (goal - start) * k / n))})
+            if not c.ok:
+                out = {j: v for j, v in targets.items() if j not in joints}
+                return out, [f"{'/'.join(arms)}: motion guard ({c.violations[0]})"]
+        return dict(targets), []
 
     def _apply_gripper_limits(self, info) -> None:
         forced = {arm: lim.max_force for arm, lim in self.gripper.items() if lim.max_force is not None}
@@ -302,6 +473,10 @@ class Session:
         for i in range(n):
             if on_tick is not None:
                 on_tick(i * self.control_dt)
+            if self.posture is not None:     # sampled at the start of a tick, as the design's prototype did
+                self.posture.maybe_update(self.backend.sim_time(), self.backend.joint_positions)
+            if self.guard is not None:
+                self.guard.update(self.backend.sim_time(), self.backend.joint_positions())
             self.backend.step(self.control_dt)
             if self.monitor is not None:
                 self.monitor.observe(self.backend.oracle())
@@ -437,6 +612,17 @@ class Session:
         d["usd"] = round(d["usd"], 5)
         d["model_seconds"] = round(d["model_seconds"], 2)
         return d
+
+
+def posture_mode(raw: Mapping[str, Any], robot) -> str:
+    """The task's posture mode; ``require`` on a robot whose arms declare no posture block is refused."""
+    mode = str(raw.get("posture") or "off")
+    if mode not in POSTURE_MODES:
+        raise ValueError(f"task {raw.get('id')}: posture must be one of {POSTURE_MODES}, got {mode!r}")
+    if mode == "require" and not any(a.posture is not None for a in robot.arms.values()):
+        raise ValueError(f"task {raw.get('id')} requires the posture prior, but robot {robot.name} declares no "
+                         "posture block (robot.yaml arms.<arm>.posture)")
+    return mode
 
 
 def _short(result: Any, limit: int = 1500) -> Any:

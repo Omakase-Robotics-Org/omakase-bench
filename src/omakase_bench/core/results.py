@@ -61,6 +61,8 @@ def summarize(episodes: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
             "model_calls": sum(e["usage"]["model_calls"] for e in eps),
             "median_success_sim_seconds": round(statistics.median(times), 2) if times else None,
             "exit_reasons": _count(e["exit_reason"] for e in eps),
+            **({"posture": p} if (p := posture_summary(eps)) else {}),
+            **({"guard": g} if (g := guard_summary(eps)) else {}),
         })
     overall = []
     for subj in dict.fromkeys(e["subject"] for e in episodes):
@@ -73,6 +75,51 @@ def summarize(episodes: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
                         "task_mean_rate": round(sum(r["success_rate"] for r in rows) / len(rows), 4),
                         "usd": round(sum(r["usd"] for r in rows), 4), "tasks": len(rows)})
     return summary, overall
+
+
+def posture_summary(episodes: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Posture metrics of a group of episodes: shares pooled over every sample of every arm, and the first
+    joint's excursion from home over arm-episodes (median, 95th percentile, maximum). None without samples."""
+    arms = [a for e in episodes for a in ((e.get("posture") or {}).get("arms") or {}).values()]
+    arms += [a for e in episodes for r in (e.get("robots") or {}).values()
+             for a in ((r.get("posture") or {}).get("arms") or {}).values()]
+    if not arms:
+        return None
+    n = sum(a["samples"] for a in arms)
+    out: dict[str, Any] = {"samples": n, "arm_episodes": len(arms)}
+    banded = [a for a in arms if "in_band_share" in a]
+    m = sum(a["samples"] for a in banded)
+    if m:
+        out["in_band_share"] = round(sum(a["in_band_share"] * a["samples"] for a in banded) / m, 4)
+        out["elbow_above_shoulder_share"] = round(
+            sum(a["elbow_above_shoulder_share"] * a["samples"] for a in banded) / m, 4)
+    out["coupled_limit_share"] = round(sum(a["coupled_limit_share"] * a["samples"] for a in arms) / n, 4)
+    j1 = sorted(a["j1_excursion_deg"] for a in arms)
+    out["j1_excursion_deg"] = {"median": round(statistics.median(j1), 1),
+                               "p95": round(_percentile(j1, 95), 1), "max": round(j1[-1], 1)}
+    return out
+
+
+def guard_summary(episodes: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Motion-guard record of a group of episodes: the smallest clearances and the episodes with a tick the
+    robot's guard would refuse. None when no episode was measured."""
+    rows = [e["guard"] for e in episodes if e.get("guard")]
+    rows += [r["guard"] for e in episodes for r in (e.get("robots") or {}).values() if r.get("guard")]
+    if not rows:
+        return None
+    low = lambda k: min((r[k] for r in rows if r.get(k) is not None), default=None)
+    return {"min_body_mm": low("min_body_mm"), "min_arm_arm_mm": low("min_arm_arm_mm"),
+            "min_self_mm": low("min_self_mm"), "episodes_refused": sum(r["refused_ticks"] > 0 for r in rows)}
+
+
+def _percentile(sorted_values: list[float], q: float) -> float:
+    """Linear interpolation between closest ranks (numpy's default)."""
+    if len(sorted_values) == 1:
+        return float(sorted_values[0])
+    k = (len(sorted_values) - 1) * q / 100.0
+    lo = int(k)
+    hi = min(lo + 1, len(sorted_values) - 1)
+    return float(sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * (k - lo))
 
 
 def per_model(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:

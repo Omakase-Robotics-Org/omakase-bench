@@ -15,7 +15,7 @@ import functools
 import io
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Mapping
 
 import numpy as np
 
@@ -51,12 +51,38 @@ class ImageResult:
                 "note": "image attached"}
 
 
+#: functions and parameters that only tasks opting into a feature see, so that the prompts and the API of
+#: published tasks stay as they were measured: "name" or "name.parameter" -> feature
+GATED = {"move_ee.tilt_deg": ("posture",), "move_ee_pose": ("posture",)}
+
+#: documentation of gated parameters, appended to their function's docs where the feature is on
+GATED_DOCS = {"move_ee.tilt_deg": (
+    "With \"down\", tilt_deg leans the gripper away from straight down by that angle about its jaw-closing "
+    "axis (the jaws stay level), toward the side facing away from the arm's shoulder, so that the hand comes "
+    "from the robot's side and the elbow can stay low (0: straight down).")}
+
+
+def task_features(raw: Mapping[str, Any]) -> frozenset[str]:
+    """The API features a task YAML opts into: ``posture`` with a posture mode other than off."""
+    return frozenset({"posture"} if str(raw.get("posture", "off")) != "off" else ())
+
+
+def visible(name: str, features: frozenset[str] | set[str] = frozenset()) -> bool:
+    """Whether a function (``name``) or parameter (``function.parameter``) is offered with ``features``."""
+    need = GATED.get(name)
+    return need is None or any(n in features for n in need)
+
+
 def exposed(fn):
     """Mark a method as part of the model-facing API and route it through the session."""
     @functools.wraps(fn)
     def wrapper(self: "RobotAPI", *args, **kwargs):
         name = fn.__name__
         call_args = dict(zip(list(_params(fn))[: len(args)], args), **kwargs)
+        hidden = [k for k in (name, *(f"{name}.{a}" for a in call_args)) if not visible(k, self.features)]
+        if hidden:
+            what = hidden[0].split(".")
+            raise Refused(f"{name} has no argument {what[1]}" if len(what) > 1 else f"unknown function {name}")
         self.session.before_api_call(name, call_args)
         try:
             result = fn(self, *args, **kwargs)
@@ -75,9 +101,10 @@ def _params(fn):
     return [p for p in inspect.signature(fn).parameters if p != "self"]
 
 
-def exposed_functions() -> dict[str, Any]:
+def exposed_functions(features: frozenset[str] | set[str] | None = None) -> dict[str, Any]:
+    """The model-facing functions; with ``features``, only those a task with them is offered."""
     return {n: getattr(RobotAPI, n) for n in dir(RobotAPI)
-            if getattr(getattr(RobotAPI, n), "__exposed__", False)}
+            if getattr(getattr(RobotAPI, n), "__exposed__", False) and (features is None or visible(n, features))}
 
 
 def _r(v, nd=3):
@@ -90,6 +117,13 @@ class RobotAPI:
         self.spec = session.robot
         self.kin = Kinematics(self.spec)
         self.ik = ik_solver(self.spec.ik_solver, self.kin)
+        #: task YAML ``posture``: prefer and require solve with the posture prior and its coupled limits
+        self.posture_mode = getattr(session, "posture_mode", "off")
+        task = getattr(session, "task", None)
+        self.features = task_features(task.raw) if task is not None else frozenset()
+        if self.posture_mode != "off":
+            from .kinematics.posture_ik import PostureSolver
+            self.ik = PostureSolver(self.kin, coupled=True)
         q = self.session.backend.joint_positions()
         self._origin = self._base_pose(q)
 
@@ -114,6 +148,10 @@ class RobotAPI:
         q = self.session.backend.joint_positions()
         self.kin.set_q(q)
         return q
+
+    def _band(self, arm: str):
+        frames = getattr(self.ik, "frames", None)
+        return frames.band.get(arm) if frames is not None else None
 
     def _check_arm(self, arm: str) -> None:
         if arm not in self.spec.arms:
@@ -151,24 +189,10 @@ class RobotAPI:
             raise Refused(f"approach must be one of {', '.join([*APPROACHES, 'keep'])}")
         return self.kin.named_rotation(arm, approach, math.radians(wrist_deg))
 
-    def _cartesian(self, arm: str, target, rotations: list[np.ndarray]) -> dict[str, Any]:
-        """Straight-line move to ``target`` with the first of ``rotations`` that is reachable."""
-        q = self._q()
-        joints = list(self.spec.arms[arm].joints)
-        start_p, start_r = self.kin.tcp_pose(arm)
-        target = np.array(target, float)
-        for rotation in rotations:
-            end = self.ik.solve_ik(arm, target, rotation, q)
-            if end.ok:
-                break
-        if not end.ok:
-            raise Refused(f"cannot reach ({target[0]:.3f}, {target[1]:.3f}, {target[2]:.3f}) with that "
-                          f"orientation: {end.reason}")
-        dist = float(np.linalg.norm(target - start_p))
-        n = max(1, int(math.ceil(dist / 0.01)))
+    def _straight_path(self, arm, joints, q, start_p, start_r, target, rotation, n):
+        """Joint waypoints along the straight TCP line, or None when a step has no nearby solution."""
         path = [np.array([q[j] for j in joints])]
         seed = dict(q)
-        cartesian_ok = True
         q_start = _quat(start_r)
         q_end = _quat(rotation)
         for i in range(1, n + 1):
@@ -177,10 +201,60 @@ class RobotAPI:
             r = _quat_to_mat(_slerp(q_start, q_end, u))
             sol = self.ik.solve_ik(arm, p, r, seed, restarts=0, iters=100)
             if not sol.ok or np.max(np.abs(np.array(sol.q) - path[-1])) > 0.35:
-                cartesian_ok = False
-                break
+                return None
             path.append(np.array(sol.q))
             seed.update(zip(joints, sol.q))
+        return path
+
+    def _cartesian(self, arm: str, target, rotations: list[np.ndarray]) -> dict[str, Any]:
+        """Straight-line move to ``target`` with the first of ``rotations`` that is reachable. With the posture
+        solver every reachable one is a candidate (in order of posture cost when the task uses the prior) and
+        the first with a straight line from the current joints is used. Without a straight line the arm moves
+        in joint space to the first."""
+        q = self._q()
+        joints = list(self.spec.arms[arm].joints)
+        start_p, start_r = self.kin.tcp_pose(arm)
+        target = np.array(target, float)
+        # a solver with a posture cost (the posture prior) offers every reachable orientation, the first with a
+        # straight line wins; the stock solver keeps the first reachable one (the alternatives differ
+        # physically: wrist camera side)
+        cost = getattr(self.ik, "cost", None)
+        now = np.array([q[j] for j in joints])
+        options = []
+        end = None
+        for i, rotation in enumerate(rotations):
+            end = self.ik.solve_ik(arm, target, rotation, q)
+            if not end.ok:
+                continue
+            if cost is None:
+                options = [((0, i), end, rotation)]
+                break
+            # under the prior the alternatives (jaw order) are equal for the task: nearest the working posture
+            # with the least joint travel first, in band first when required; without it, in the given order
+            key = ((self.posture_mode == "require" and end.in_band is False, cost(arm, np.array(end.q), now))
+                   if self.posture_mode != "off" else (0, i))
+            options.append((key, end, rotation))
+        options = [(e, r) for _, e, r in sorted(options, key=lambda o: o[0])]
+        if not options:
+            raise Refused(f"cannot reach ({target[0]:.3f}, {target[1]:.3f}, {target[2]:.3f}) with that "
+                          f"orientation: {end.reason}")
+        end, rotation = options[0]
+        if self.posture_mode == "require" and end.in_band is False:
+            raise Refused(f"posture: out of band ({posture_words(end, self._band(arm))}) at ({target[0]:.3f}, {target[1]:.3f}, "
+                          f"{target[2]:.3f}); tilt the approach or raise the lift")
+        dist = float(np.linalg.norm(target - start_p))
+        n = max(1, int(math.ceil(dist / 0.01)))
+        path = None
+        # a straight line is followed in the first orientation (in the order above) that has one; an orientation
+        # whose solution lies on another branch of the arm has none and is skipped
+        for option_end, option_rotation in options:
+            if self.posture_mode == "require" and option_end.in_band is False:
+                continue
+            path = self._straight_path(arm, joints, q, start_p, start_r, target, option_rotation, n)
+            if path is not None:
+                end, rotation = option_end, option_rotation
+                break
+        cartesian_ok = path is not None
         speed = self.spec.arms[arm].max_joint_speed
         if cartesian_ok:
             seg_time = max(dist / n / CARTESIAN_SPEED, 1e-3)
@@ -195,6 +269,11 @@ class RobotAPI:
                "path": "straight line" if cartesian_ok else "joint space (no straight-line path)"}
         if err > 0.01:
             out["note"] = "stopped short of the target: something may be in the way"
+        if self.posture_mode != "off" and end.posture is not None:
+            out["posture"] = {"in_band": bool(end.in_band),
+                              "elbow_above_shoulder_mm": int(round(1000 * end.posture.h_e))}
+            if not end.in_band:
+                out["posture"]["note"] = f"posture: out of band ({posture_words(end, self._band(arm))})"
         return out
 
     # --- exposed API --------------------------------------------------------------
@@ -273,7 +352,7 @@ class RobotAPI:
 
     @exposed
     def move_ee(self, arm: Arm, x: float, y: float, z: float, approach: Approach = "down",
-                wrist_deg: float = 0.0) -> dict:
+                wrist_deg: float = 0.0, tilt_deg: float = 0.0) -> dict:
         """Move a gripper's TCP (the point midway between the fingertip pads) in a straight line to
         (x, y, z) in the base frame. ``approach`` is the direction the jaws point: "down" (toward
         the floor), "forward", "left", "right", or "keep" (the current orientation). ``wrist_deg``
@@ -284,12 +363,73 @@ class RobotAPI:
         ``wrist_deg + 180`` grip the same way; whichever is reachable is used. Refused if the pose
         is out of reach."""
         self._check_arm(arm)
+        if tilt_deg and approach != "down":
+            raise Refused("tilt_deg applies to approach \"down\" only; use move_ee_pose for other orientations")
+        if not 0.0 <= tilt_deg <= 90.0:
+            raise Refused("tilt_deg must be within [0, 90]")
         self._q()
         rotations = [self._rotation_for(arm, approach, wrist_deg)]
         if approach != "keep" and self.spec.hand_of(arm).type == "parallel_gripper":
             # the two jaws are alike: a half turn about the approach axis grips the same way
             rotations.append(self._rotation_for(arm, approach, wrist_deg + 180.0))
+        if tilt_deg:
+            rotations = [self.tilt_rotation(arm, (x, y, z), tilt_deg, r) for r in rotations]
         return self._cartesian(arm, (x, y, z), rotations)
+
+    @exposed
+    def move_ee_pose(self, arm: Arm, x: float, y: float, z: float, approach_xyz: list[float],
+                     closing_xyz: list[float]) -> dict:
+        """Move a gripper's TCP in a straight line to (x, y, z) in the base frame with any orientation:
+        ``approach_xyz`` is the direction the jaws point and ``closing_xyz`` the direction along which
+        they close (made perpendicular to the approach), both vectors in the base frame. Refused if
+        the pose is out of reach."""
+        self._check_arm(arm)
+        a, c = np.asarray(approach_xyz, float), np.asarray(closing_xyz, float)
+        if a.shape != (3,) or c.shape != (3,) or np.linalg.norm(a) < 1e-6:
+            raise Refused("approach_xyz and closing_xyz are three numbers each, the approach not zero")
+        try:
+            rotation = self.kin.target_rotation(arm, a, c)
+        except ValueError as exc:
+            raise Refused(str(exc)) from None
+        self._q()
+        return self._cartesian(arm, (x, y, z), [rotation])
+
+    def tilt_rotation(self, arm: str, target, tilt_deg: float, rotation: np.ndarray) -> np.ndarray:
+        """``rotation`` (a straight-down hand) leaned by ``tilt_deg`` about its jaw-closing axis, so that the jaws
+        stay level, toward the side that faces away from the arm's shoulder (the shoulder is the first joint's
+        anchor when the arm declares no posture)."""
+        closing = rotation @ self.kin._closing_local[self.spec.hand_of(arm).name]
+        side = np.array([-closing[1], closing[0], 0.0])
+        if np.linalg.norm(side) < 1e-9:
+            raise Refused("tilt_deg needs a hand whose jaws close horizontally")
+        side /= np.linalg.norm(side)
+        shoulder = self._shoulder(arm)
+        heading = np.array([target[0] - shoulder[0], target[1] - shoulder[1], 0.0])
+        if float(np.dot(side, heading)) < 0:
+            side = -side
+        axis = np.cross([0.0, 0.0, -1.0], side)          # turns straight down toward ``side``
+        t = math.radians(tilt_deg)
+        k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+        return (np.eye(3) + math.sin(t) * k + (1 - math.cos(t)) * (k @ k)) @ rotation
+
+    def _shoulder(self, arm: str) -> np.ndarray:
+        from .kinematics.posture_ik import PostureFrames
+        frames = getattr(self.ik, "frames", None) or self.__dict__.setdefault("_frames", PostureFrames(self.kin))
+        if arm in frames.arms:
+            return frames._point(frames.arms[arm].shoulder)
+        return self.kin.data.xanchor[self.kin.model.joint(self.spec.arms[arm].joints[0]).id].copy()
+
+    def min_lift(self, arm: str, z_tcp: float, tilt_deg: float, wrist_margin_deg: float = 20.0) -> float:
+        """The torso lift rule of the posture prior: the smallest lift at which the arm's shoulder stands the
+        band's elbow margin above the lowest elbow for a hand tilted ``tilt_deg`` from straight down at TCP
+        height ``z_tcp``, clipped to the lift's range. Necessary for an in-band posture, not sufficient."""
+        from .kinematics.posture_ik import PostureFrames
+        frames = getattr(self.ik, "frames", None) or self.__dict__.setdefault("_frames", PostureFrames(self.kin))
+        if arm not in frames.arms or not self.spec.lift_joint:
+            raise Refused(f"arm {arm} declares no posture block or the robot has no torso lift")
+        lift = frames.geometry(arm).min_lift(z_tcp, tilt_deg, frames.band[arm], wrist_margin_deg)
+        lo, hi = self.spec.lift_range
+        return float(min(max(lift, lo), hi))
 
     @exposed
     def move_ee_by(self, arm: Arm, dx: float = 0.0, dy: float = 0.0, dz: float = 0.0) -> dict:
@@ -483,11 +623,27 @@ class RobotAPI:
         return ImageResult(camera, encode_png(img), w, h)
 
 
+def posture_words(res, band=None) -> str:
+    """Why an IK result is outside its arm's posture band, in words."""
+    from .kinematics.posture import PostureBand, violations
+    return "; ".join(violations(res.posture, band or PostureBand())) or "outside the band"
+
+
 def encode_png(img: np.ndarray) -> bytes:
     from PIL import Image
     buf = io.BytesIO()
     Image.fromarray(img).save(buf, format="PNG")
     return buf.getvalue()
+
+
+def tcp_to_fingertip(hand, opening: float) -> float:
+    """Distance from the TCP to the fingertip centre along the approach with the jaws at ``opening`` (m), from
+    the hand's open and closed fingertip offsets (linear in the opening)."""
+    fo = hand.fingertip_offset
+    if max(fo) <= 0 or hand.max_opening <= 0:
+        return getattr(hand, "tip_reach", 0.0)
+    frac = min(max(opening / hand.max_opening, 0.0), 1.0)
+    return float(fo[1] - (fo[1] - fo[0]) * frac)
 
 
 def _extent(o) -> tuple[float, ...]:

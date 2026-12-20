@@ -15,13 +15,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from ....harness.api import Refused, RobotAPI
 from ....harness.session import Session
-from ....subjects.scripted import grasp_wrist, object_pose
+from ....subjects.scripted import TILTS, grasp_wrist, object_pose, posture_lift, side_grasp, tilted_plan
 from ...base import TaskPackage
 
 
 def solve(api: RobotAPI, session: Session) -> None:
+    if session.posture_mode != "off":
+        return solve_tilted(api, session)
     p, yaw, size = object_pose(session, "cube")
     t, tyaw, tsize = object_pose(session, "tray")
     arm = api.spec.arm_for(p[1])
@@ -38,6 +42,32 @@ def solve(api: RobotAPI, session: Session) -> None:
     rim = t[2] + tsize[2] / 2
     api.move_ee(arm, t[0], t[1], rim + 0.10, "down", grasp_wrist(tyaw))
     api.move_ee(arm, t[0], t[1], rim + 0.035, "down", grasp_wrist(tyaw))
+    api.open_gripper(arm)
+    api.move_ee_by(arm, dz=0.10)
+
+
+def solve_tilted(api: RobotAPI, session: Session, tilts=TILTS) -> None:
+    """The hand comes from the robot's side, tilted from straight down, so the elbow can stay below the
+    shoulder; the fingertip centre closes at the cube centre (the jaws-down depth missed 3 of 20 when tilted).
+    The tilt and face pair are the first whose waypoints the task's IK reaches."""
+    p, yaw, size = object_pose(session, "cube")
+    t, tyaw, tsize = object_pose(session, "tray")
+    arm = api.spec.arm_for(p[1])
+    rim = t[2] + tsize[2] / 2
+    posture_lift(api, session, arm, p[2], tilts[0])
+    pick = tilted_plan(api, arm, p, yaw, lambda a: (p - a * 0.11, p - a * 0.01, p - a * 0.01 + [0, 0, 0.12]), tilts)
+    tilt, wrist, a = pick if pick is not None else (0.0, *side_grasp(api, arm, p, yaw, 0.0))
+    over = lambda a2: (np.array([t[0], t[1], rim + 0.10]) - a2 * 0.02, np.array([t[0], t[1], rim + 0.04]) - a2 * 0.02)
+    api.open_gripper(arm)
+    grasp = p - a * 0.010
+    api.move_ee(arm, *(grasp - a * 0.10), "down", wrist, tilt)
+    api.move_ee(arm, *grasp, "down", wrist, tilt)
+    api.close_gripper(arm)
+    api.move_ee_by(arm, dz=0.12)
+    place = tilted_plan(api, arm, t, tyaw, over, tilts)          # planned from the joints that hold the cube
+    tilt2, wrist2, a2 = place if place is not None else (0.0, *side_grasp(api, arm, t, tyaw, 0.0))
+    for pt in over(a2):
+        api.move_ee(arm, *pt, "down", wrist2, tilt2)
     api.open_gripper(arm)
     api.move_ee_by(arm, dz=0.10)
 

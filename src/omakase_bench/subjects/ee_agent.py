@@ -273,6 +273,10 @@ class EEAgent:
             f"suffixed with the arm's letter ({', '.join(f'{k} = {a}' for a, k in keys.items())}). 'ik<letter>: "
             "unreachable' means the previous target of that arm had no inverse-kinematics solution and the arm did "
             "not move.")
+        from ..harness.docgen import posture_text
+        posture = posture_text(robot, getattr(session, "posture_mode", "off"))
+        if posture:
+            lines.append(posture.replace("(move_ee tilt_deg, or a level hand)", "(a tilt t<deg>, where the task allows it)"))
         lines.append(self._image_text(session, cfg))
         if cfg.lookups:
             lines.append(self._lookup_text(session, cfg))

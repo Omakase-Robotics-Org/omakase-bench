@@ -99,6 +99,8 @@ def run_episode(task: Task, seed: int, subject, backend: Backend, cfg: RunConfig
         "success_sim_seconds": score["success_at"], "wall_seconds": round(wall, 2),
         "usage": session.usage_dict(), "initial_state": initial.to_json() if initial else None,
         "final_state": score["final_state"], "joint_travel": session.travel.to_json(),
+        **({"posture": session.posture.to_json()} if session.posture is not None else {}),
+        **({"guard": session.guard.to_json()} if session.guard is not None else {}),
         "artifacts": {k: str((episode_dir / v).relative_to(cfg.out_dir)) for k, v in artifacts.items()},
     }
     (episode_dir / "result.json").write_text(json.dumps(result, indent=1, default=str))

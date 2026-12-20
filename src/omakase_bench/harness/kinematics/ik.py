@@ -24,6 +24,10 @@ class IKResult:
     position_error: float      # m
     angle_error: float         # rad
     reason: str = ""
+    #: posture band metrics of the solution (``posture.PostureMetrics``); None for arms without a posture block
+    posture: object | None = None
+    #: the solution lies inside the arm's posture band; None for arms without a posture block
+    in_band: bool | None = None
 
 
 class IKSolver(Protocol):
@@ -164,3 +168,6 @@ def solve_near(solver: IKSolver, kin: "Kinematics", arm: str, position: Sequence
     """The solution nearest the current joints, by the solver's own method when it has one."""
     near = getattr(solver, "solve_ik_near", None) or DlsSolver(kin).solve_ik_near
     return near(arm, position, rotation, q_current, **options)
+
+
+from . import posture_ik  # noqa: E402,F401  (registers dls_posture)

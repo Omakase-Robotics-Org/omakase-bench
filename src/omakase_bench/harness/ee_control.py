@@ -437,7 +437,19 @@ class EEController:
         res = self.ik.solve_ik(arm, tcp_goal, rotation, q, pos_tol=lim.ik_pos_tol_m,
                                ang_tol=math.radians(lim.ik_ang_tol_deg), restarts=0)
         if not res.ok:
+            if res.reason.startswith("wrist limit"):
+                self.jumps[arm] = "wrist limit"
             return None
+        mode = getattr(self.session, "posture_mode", "off")
+        if mode != "off" and res.in_band is False:
+            from .api import posture_words
+            words = posture_words(res, self.session.api._band(arm))
+            if mode == "require":
+                self.jumps[arm] = f"posture: out of band ({words}); tilt the approach or raise the lift"
+                return None
+            note = f"posture{arm_keys(self.arms)[arm]}: out of band ({words})"
+            if note not in self.notes:
+                self.notes.append(note)
         sol = np.array(res.q)
         now = np.array([q[j] for j in self.spec.arms[arm].joints])
         jump = np.abs(sol - now)

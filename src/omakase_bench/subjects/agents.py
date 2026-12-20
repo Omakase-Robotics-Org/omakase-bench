@@ -95,6 +95,13 @@ camera photo. Then either send an improved program (it starts from the current w
 the world is not reset), or reply with the single word DONE and no code if the task is complete."""
 
 
+def _with_posture(system: str, session: Session) -> str:
+    """``system`` with the posture paragraph of a task that opts into the posture prior."""
+    from ..harness.docgen import posture_text
+    text = posture_text(session.robot, getattr(session, "posture_mode", "off"))
+    return f"{system}\n\n{text}" if text else system
+
+
 def _first_view(session: Session) -> list[Any]:
     img = session.api.camera_image.__wrapped__(session.api, "head")
     return [Image(img.png, "image/png", label="Head camera photo at the start:")]
@@ -131,13 +138,14 @@ class ToolsAgent:
 
     def run(self, session: Session) -> str:
         session.model_ids = set()
-        tools = tool_specs(session.robot, session.gripper) + [FINISH]
+        tools = tool_specs(session.robot, session.gripper, session.api.features) + [FINISH]
         conversation: list[Message] = [Message("user", (
             Text(f"TASK: {session.episode.instruction}"), *_first_view(session)))]
         nudged = False
         while True:
             session.before_model_call()
-            reply = self.model.respond(Request(tools_system(session.robot), list(conversation), tools, max_calls=1))
+            reply = self.model.respond(Request(_with_posture(tools_system(session.robot), session), list(conversation),
+                                               tools, max_calls=1))
             _account(session, reply)
             failure = _model_failure(reply)
             if failure:
@@ -164,7 +172,7 @@ class ToolsAgent:
 
     def _execute(self, session: Session, call) -> ToolResult:
         try:
-            args = coerce_arguments(call.name, dict(call.arguments), session.robot)
+            args = coerce_arguments(call.name, dict(call.arguments), session.robot, session.api.features)
         except ValueError as exc:
             session.log("invalid_call", name=call.name, arguments=dict(call.arguments), error=str(exc))
             return ToolResult(call.id, (Text(f"invalid call: {exc}"),), True)
@@ -200,8 +208,9 @@ class CodeAgent:
                                    "program_timeout_s": self.timeout, "sandbox": sandbox_report(),
                                    **price_detail(self.model)})
 
-    def system(self, robot=None, gripper=None) -> str:
-        text = code_system(robot).replace("{timeout}", f"{self.timeout:.0f}").replace("{stubs}", python_stubs(robot, gripper))
+    def system(self, robot=None, gripper=None, features: frozenset[str] = frozenset()) -> str:
+        text = code_system(robot).replace("{timeout}", f"{self.timeout:.0f}").replace(
+            "{stubs}", python_stubs(robot, gripper, features))
         return text + ("\n\n" + CODE_ITERATE if self.iterative else "")
 
     def run(self, session: Session) -> str:
@@ -213,7 +222,7 @@ class CodeAgent:
         programs: list[str] = []
         for k in range(iterations):
             session.before_model_call()
-            reply = self.model.respond(Request(self.system(session.robot, session.gripper), list(conversation), (), max_calls=0))
+            reply = self.model.respond(Request(_with_posture(self.system(session.robot, session.gripper, session.api.features), session), list(conversation), (), max_calls=0))
             _account(session, reply)
             failure = _model_failure(reply)
             if failure:
@@ -241,14 +250,16 @@ class CodeAgent:
         api = session.api
 
         def dispatch(fn: str, args: list, kwargs: dict):
-            from ..harness.api import exposed_functions
-            params = list(__import__("inspect").signature(exposed_functions().get(fn, lambda self: None)).parameters)[1:]
-            if fn not in exposed_functions():
+            from ..harness.api import exposed_functions, visible
+            fns = exposed_functions(api.features)
+            params = [p for p in list(__import__("inspect").signature(fns.get(fn, lambda self: None)).parameters)[1:]
+                      if visible(f"{fn}.{p}", api.features)]
+            if fn not in fns:
                 raise ValueError(f"robot has no function {fn!r}")
             if len(args) > len(params):
                 raise ValueError(f"{fn}: too many positional arguments")
             merged = dict(zip(params, args), **kwargs)
-            merged = coerce_arguments(fn, merged, session.robot)
+            merged = coerce_arguments(fn, merged, session.robot, api.features)
             return getattr(api, fn)(**merged)
 
         session.log("program", index=k, code=program)

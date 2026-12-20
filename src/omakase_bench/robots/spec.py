@@ -48,6 +48,41 @@ class EndEffector:
 
 
 @dataclass(frozen=True)
+class PosturePoint:
+    """A point of the arm the posture band reads: the anchor of ``joint``, or ``offset`` (m) in ``link``."""
+    joint: str = ""
+    link: str = ""
+    offset: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class ArmPosture:
+    """``arms.<arm>.posture``: the shoulder, elbow and wrist points of the arm and its posture band
+    (:mod:`omakase_bench.harness.kinematics.posture`). Lengths and the wrist offset are measured on the model."""
+    shoulder: PosturePoint
+    elbow: PosturePoint
+    wrist: PosturePoint
+    #: named poses a full IK solve starts from after the current joints
+    seeds: tuple[str, ...] = ("home",)
+    #: the band's fields (``PostureBand``); empty: the defaults
+    band: Mapping[str, Any] = field(default_factory=dict)
+    #: unit direction away from the body on the arm's side; default from ``side`` (left +y, right -y)
+    outboard: tuple[float, float, float] = (0.0, 1.0, 0.0)
+    #: the working posture IK stays near: home plus these joint offsets (deg)
+    ready_offset_deg: Mapping[str, float] = field(default_factory=dict)
+    #: per-joint weight of the distance from the working posture and of the travel from the current joints
+    weights: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True)
+class CoupledLimit:
+    """``|second joint| <= table(|first joint|) - margin_deg``: piecewise linear in degrees."""
+    joints: tuple[str, str]
+    table: tuple[tuple[float, float], ...]
+    margin_deg: float = 0.0
+
+
+@dataclass(frozen=True)
 class Arm:
     name: str
     joints: tuple[str, ...]
@@ -61,6 +96,8 @@ class Arm:
     #: first joint of the chain whose links are checked against the robot's own body; the links
     #: before it sit at the arm's mount and touch the body by construction
     self_collision_from: str = ""
+    #: shoulder, elbow and wrist points and the posture band; None: no posture prior or metrics
+    posture: ArmPosture | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +181,20 @@ class RobotSpec:
     #: on-robot defaults of the real backend (``real`` block): camera devices and topics, the calibration
     #: file, the lease
     real: Mapping[str, Any] = field(default_factory=dict)
+    #: joint limits that depend on another joint (``coupled_limits``), which the URDF cannot state
+    coupled_limits: tuple[CoupledLimit, ...] = ()
+    #: the robot's motion guard (:mod:`omakase_bench.robots.guard`): a module of ``omakase_bench.robots``
+    guard: str | None = None
+
+    def motion_guard(self):
+        """The robot's :class:`~omakase_bench.robots.guard.Guard`, or None (built once)."""
+        if not self.guard:
+            return None
+        cache = _GUARDS.get(self.guard)
+        if cache is None:
+            from .guard import load_guard
+            cache = _GUARDS[self.guard] = load_guard(self.guard)
+        return cache
 
     def arm_for(self, y: float) -> str:
         """The arm on the side of a point at ``y`` in the base frame; the first arm when none is on that side."""
@@ -212,6 +263,9 @@ class RobotSpec:
         return q
 
 
+_GUARDS: dict = {}
+
+
 def load_robot(name_or_dir: str | Path) -> RobotSpec:
     """``d1`` (a shipped preset) or a path to a directory holding ``robot.yaml``."""
     d = Path(name_or_dir)
@@ -259,7 +313,7 @@ def load_robot(name_or_dir: str | Path) -> RobotSpec:
         if first not in joints:
             raise ValueError(f"{d / 'robot.yaml'}: arms.{n}.self_collision_from {first!r} is not a joint of the arm")
         return Arm(n, joints, a["end_effector"], home(a), float(a.get("max_joint_speed", 1.0)),
-                   tuple(a.get("leave_home_first", ())), side, first)
+                   tuple(a.get("leave_home_first", ())), side, first, _posture(n, a.get("posture"), side, d))
 
     arms = {n: arm(n, a) for n, a in raw.get("arms", {}).items()}
     act = raw.get("actuation") or {}
@@ -291,4 +345,42 @@ def load_robot(name_or_dir: str | Path) -> RobotSpec:
         visuals={k: d / v for k, v in (raw.get("visuals") or {}).items()},
         default_visual=raw.get("default_visual", ""), poses=poses, actuation=actuation,
         exempt_geoms=str((raw.get("collision") or {}).get("exempt_geoms", "*_exempt")),
-        ik_solver=str((raw.get("ik") or {}).get("solver", "dls")), api=raw.get("api") or {}, real=raw.get("real") or {})
+        ik_solver=str((raw.get("ik") or {}).get("solver", "dls")), api=raw.get("api") or {}, real=raw.get("real") or {},
+        coupled_limits=tuple(_coupled(c, d) for c in raw.get("coupled_limits") or ()),
+        guard=raw.get("guard"))
+
+
+def _point(v: Any, where: str) -> PosturePoint:
+    if isinstance(v, str):
+        return PosturePoint(joint=v)
+    if isinstance(v, Mapping) and "link" in v:
+        return PosturePoint(link=str(v["link"]), offset=tuple(float(x) for x in v.get("offset", (0, 0, 0))))
+    raise ValueError(f"{where}: a posture point is a joint name or {{link, offset}}, got {v!r}")
+
+
+def _posture(arm: str, p: Any, side: str, d: Path) -> ArmPosture | None:
+    if not p:
+        return None
+    where = f"{d / 'robot.yaml'}: arms.{arm}.posture"
+    missing = {"shoulder", "elbow", "wrist"} - set(p)
+    if missing:
+        raise ValueError(f"{where}: missing {sorted(missing)}")
+    unknown = set(p) - {"shoulder", "elbow", "wrist", "seeds", "band", "outboard", "ready_offset_deg", "weights"}
+    if unknown:
+        raise ValueError(f"{where}: unknown field(s) {sorted(unknown)}")
+    from ..harness.kinematics.posture import PostureBand
+    PostureBand.from_mapping(p.get("band"))          # reject a malformed band at load
+    outboard = p.get("outboard") or ((0.0, -1.0, 0.0) if side == "right" else (0.0, 1.0, 0.0))
+    return ArmPosture(_point(p["shoulder"], where), _point(p["elbow"], where), _point(p["wrist"], where),
+                      tuple(p.get("seeds", ("home",))), dict(p.get("band") or {}),
+                      tuple(float(v) for v in outboard),
+                      {str(k): float(v) for k, v in (p.get("ready_offset_deg") or {}).items()},
+                      tuple(float(w) for w in p.get("weights") or ()))
+
+
+def _coupled(c: Mapping[str, Any], d: Path) -> CoupledLimit:
+    joints = tuple(c["joints"])
+    table = tuple((float(a), float(b)) for a, b in c["table"])
+    if len(joints) != 2 or len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])):
+        raise ValueError(f"{d / 'robot.yaml'}: coupled_limits: two joints and a table with rising first values, got {dict(c)}")
+    return CoupledLimit(joints, table, float(c.get("margin_deg", 0.0)))

@@ -70,6 +70,19 @@ def render_report(results: dict[str, Any]) -> str:
     per_task = (f"<h2>Per task</h2><div class=wrap><table><tr><th>subject</th><th>task</th><th>n</th><th>success</th>"
                 f"<th>credit</th><th>median sim s to success</th><th>model calls</th><th>tokens</th><th>cost</th>"
                 f"<th>exits</th></tr>{rows}</table></div>")
+    posture_rows = "".join(
+        f"<tr><td>{_e(s['subject'])}</td><td>{_e(s['task'])}</td><td>{s['posture']['arm_episodes']}</td>"
+        f"<td>{_pct(s['posture']['in_band_share']) if 'in_band_share' in s['posture'] else '–'}</td>"
+        f"<td>{_pct(s['posture']['elbow_above_shoulder_share']) if 'elbow_above_shoulder_share' in s['posture'] else '–'}</td>"
+        f"<td>{_pct(s['posture']['coupled_limit_share'])}</td>"
+        f"<td>{s['posture']['j1_excursion_deg']['median']} / {s['posture']['j1_excursion_deg']['p95']} / "
+        f"{s['posture']['j1_excursion_deg']['max']}</td></tr>"
+        for s in results["summary"] if s.get("posture"))
+    posture = (f"<h2>Posture</h2><p class=muted>Reported, not scored: samples every 0.1 s of each arm away from its "
+               f"home pose.</p><div class=wrap><table><tr><th>subject</th><th>task</th><th>arm-episodes</th>"
+               f"<th>in band</th><th>elbow above shoulder</th><th>past coupled joint limit</th>"
+               f"<th>first joint from home, median / p95 / max (deg)</th></tr>{posture_rows}</table></div>"
+               if posture_rows else "")
     cards = []
     for e in results["episodes"]:
         art = e.get("artifacts", {})
@@ -93,7 +106,7 @@ def render_report(results: dict[str, Any]) -> str:
             f"<div class=muted><a href='{_e(art.get('trace', ''))}'>trace.jsonl</a></div></div>")
     episodes = f"<h2>Episodes</h2><div class=grid>{''.join(cards)}</div>"
     prov = f"<h2>Provenance</h2><pre>{_e(json.dumps(p, indent=1))}</pre>"
-    return _page(f"omakase-bench {results['run_id']}", head + overall + per_task + episodes + prov)
+    return _page(f"omakase-bench {results['run_id']}", head + overall + per_task + posture + episodes + prov)
 
 
 def write_report(out_dir: Path, results: dict[str, Any]) -> Path:

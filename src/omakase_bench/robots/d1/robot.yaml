@@ -5,6 +5,8 @@
 name: d1
 version: 1
 urdf: d1.urdf
+# the motion guard the D1 firmware enforces on every commanded motion (robots/d1/guard/)
+guard: d1.guard
 # Visual variants of the same kinematics and collision geometry. "mesh" (the
 # default) adds the D1 meshes under meshes/ (see assets.yaml); "primitive" is
 # the light, mesh-free description.
@@ -44,6 +46,19 @@ arms:
     side: left
     # joints 1 and 2 sit inside the shoulder: their links touch the torso by construction
     self_collision_from: left_arm_joint3
+    # posture band (docs/design/tool_use_posture.md section 2): the anchors of joints 2, 4 and 7 are the
+    # shoulder, elbow and wrist points (joint 2's anchor coincides with joint 1's, joint 7's with joint 6's
+    # and is fixed in the TCP frame). Lengths are measured on the model; the band keeps its defaults. The
+    # bench has no named READY pose, so full IK solves start from the current joints and home.
+    posture:
+      shoulder: left_arm_joint2
+      elbow: left_arm_joint4
+      wrist: left_arm_joint7
+      seeds: [home]
+      # the working posture: from home (the wrist-forward ready pose) the elbow flared out a little (J2) and
+      # the jaws pitched down with J7; IK keeps the arm near it, J1 and J5 moving least
+      ready_offset_deg: {left_arm_joint2: -10, left_arm_joint7: -60}
+      weights: [4, 1, 1, 1, 4, 0.3, 0.3]
   right:
     joints: [right_arm_joint1, right_arm_joint2, right_arm_joint3, right_arm_joint4,
              right_arm_joint5, right_arm_joint6, right_arm_joint7]
@@ -53,6 +68,15 @@ arms:
     leave_home_first: [right_arm_joint2]
     side: right
     self_collision_from: right_arm_joint3
+    posture:
+      shoulder: right_arm_joint2
+      elbow: right_arm_joint4
+      wrist: right_arm_joint7
+      seeds: [home]
+      # the working posture: from home (the wrist-forward ready pose) the elbow flared out a little (J2) and
+      # the jaws pitched down with J7; IK keeps the arm near it, J1 and J5 moving least
+      ready_offset_deg: {right_arm_joint2: -10, right_arm_joint7: 60}
+      weights: [4, 1, 1, 1, 4, 0.3, 0.3]
 end_effectors:
   left_gripper:
     type: parallel_gripper
@@ -170,6 +194,13 @@ actuation:
   base_lag_s: 0.095
 ik:
   solver: dls
+# Wrist limit measured on the robot that the URDF cannot state: |joint 7| <= table(|joint 6|), degrees
+# (65 deg at 30 and 39 deg at 55, 90 at 0; the last row extends the 30-55 slope to the joint 6 stop).
+# margin_deg is kept off the stop where a task enforces the limit (task YAML posture); the posture metrics
+# report the share of samples past the stop itself.
+coupled_limits:
+  - {joints: [left_arm_joint6, left_arm_joint7], table: [[0, 90], [30, 65], [55, 39], [60, 33.8]], margin_deg: 10}
+  - {joints: [right_arm_joint6, right_arm_joint7], table: [[0, 90], [30, 65], [55, 39], [60, 33.8]], margin_deg: 10}
 defaults:
   lift: 0.10
   neck: {pan: 0.0, tilt: 0.45}

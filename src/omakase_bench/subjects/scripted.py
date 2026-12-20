@@ -37,6 +37,68 @@ def grasp_wrist(yaw: float) -> float:
     return d - 90.0 if d > 45.0 else d
 
 
+def side_grasp(api: RobotAPI, arm: str, p, yaw: float, tilt_deg: float, turn: int = 0) -> tuple[float, np.ndarray]:
+    """A tilted grasp of a box from the robot's side: the wrist angle (deg) at which the jaws close across the
+    pair of faces whose normal is nearest the horizontal direction from the arm's shoulder through ``p``
+    (``turn`` quarter turns further: the other face pair, or the same pair from the other side), and the
+    approach axis that ``move_ee(..., wrist_deg, tilt_deg)`` gives with it."""
+    s = api._shoulder(arm)
+    heading = math.atan2(p[1] - s[1], p[0] - s[0])
+    phi = yaw + (round((heading - yaw) / (math.pi / 2)) + turn) * (math.pi / 2)
+    t = math.radians(tilt_deg)
+    return math.degrees(phi), np.array([math.sin(t) * math.cos(phi), math.sin(t) * math.sin(phi), -math.cos(t)])
+
+
+def _assess(api: RobotAPI, arm: str, points, wrist_deg: float, tilt_deg: float) -> tuple[int, float] | None:
+    """(waypoints out of the posture band, summed posture cost) of the IK solutions of ``points`` with
+    ``move_ee(..., "down", wrist_deg, tilt_deg)`` (either jaw order), each seeded by the previous one, under the
+    task's IK rules (the motion guard, the coupled limits); None if a point has no acceptable solution. The
+    cost (``PostureSolver.cost``: distance from the working posture plus travel) does not see the band: a
+    solution the solver's fallback finds with the elbow above the shoulder can cost less than an in-band one."""
+    q = dict(api._q())
+    joints = api.spec.arms[arm].joints
+    cost, out = 0.0, 0
+    for pt in points:
+        rots = [api._rotation_for(arm, "down", w) for w in (wrist_deg, wrist_deg + 180.0)]
+        if tilt_deg:
+            rots = [api.tilt_rotation(arm, pt, tilt_deg, r) for r in rots]
+        now = np.array([q[j] for j in joints])
+        sols = [r for r in (api.ik.solve_ik(arm, np.asarray(pt, float), rot, q) for rot in rots) if r.ok]
+        if not sols:
+            return None
+        key = getattr(api.ik, "cost", None)
+        res = min(sols, key=lambda r: (r.in_band is False, key(arm, np.array(r.q), now) if key else 0.0))
+        out += res.in_band is False
+        cost += key(arm, np.array(res.q), now) if key else 0.0
+        q.update(zip(joints, res.q))
+    return out, cost
+
+
+#: tilts the posture reference programs try
+TILTS = (0.0, 15.0, 30.0, 45.0)
+
+
+def tilted_plan(api: RobotAPI, arm: str, p, yaw: float, points, tilts=TILTS, turns=(0, 1, -1, 2)):
+    """The grasp (tilt, wrist_deg, approach) from the robot's side whose waypoints ``points(approach)`` all
+    have an acceptable solution, with the least posture cost; None if none has."""
+    best = None
+    for tilt in tilts:
+        for turn in turns:
+            wrist, a = side_grasp(api, arm, p, yaw, tilt, turn)
+            got = _assess(api, arm, points(a), wrist, tilt)
+            if got is not None and (best is None or got < best[0]):
+                best = (got, (tilt, wrist, a))
+    return None if best is None else best[1]
+
+
+def posture_lift(api: RobotAPI, session: Session, arm: str, z_tcp: float, tilt_deg: float) -> None:
+    """Raise the torso to the posture lift rule's height when the task's lift is below it (``RobotAPI.min_lift``)."""
+    need = api.min_lift(arm, z_tcp, tilt_deg)
+    now = api.get_state.__wrapped__(api).get("lift_m", 0.0)
+    if need > now + 1e-3:
+        api.set_lift(need)
+
+
 def drive_to(api: RobotAPI, x: float, y: float, turn_after_deg: float | None = None) -> None:
     """Reach (x, y) in the current base frame by turn, drive, turn, which a differential base
     can follow; the final turn restores the starting heading unless ``turn_after_deg`` is given

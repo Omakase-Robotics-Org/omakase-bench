@@ -803,7 +803,9 @@ def run_team_episode(task, seed: int, team_subject, backend, cfg, episode_dir) -
                           "turns": sum(1 for r, _ in game.history if r.robot == rid) or len(m.exits),
                           "metrics": dict(result_obj.robots.get(rid, {})) if result_obj else {},
                           "faults": [f for f in world.faults if rid in f["robots"]],
-                          "joint_travel": m.session.travel.to_json()}
+                          "joint_travel": m.session.travel.to_json(),
+                          **({"posture": m.session.posture.to_json()} if m.session.posture is not None else {}),
+                          **({"guard": m.session.guard.to_json()} if m.session.guard is not None else {})}
     usage = {**total.__dict__, "usd": round(total.usd, 5), "model_seconds": round(total.model_seconds, 2)}
     turns = [{"turn": r.turn, "robot": r.robot, "ended": r.ended, "valid": ru.valid, "note": ru.note,
               "sim_start": round(r.sim_start, 2), "sim_end": round(r.sim_end, 2)} for r, ru in game.history]
