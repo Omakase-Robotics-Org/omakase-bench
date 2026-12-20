@@ -222,6 +222,7 @@ class PostureSolver:
         self.frames = PostureFrames(kin)
         self.coupled = coupled
         self.guard = kin.spec.motion_guard()
+        self._checks: dict = {}
         self.stats = {"full": 0, "accepted": 0, "fallback": 0, "continuation": 0, "guard_refused": 0}
 
     # --- helpers --------------------------------------------------------------------------------
@@ -256,7 +257,7 @@ class PostureSolver:
             if why:
                 return f"wrist limit: {why}"
         if self.guard is not None:
-            c = self.guard.check(full)
+            c = self._check(full)
             if not c.ok:
                 self.stats["guard_refused"] += 1
                 return f"motion guard: {c.violations[0]}"
@@ -268,8 +269,20 @@ class PostureSolver:
         if self.guard is None:
             return math.inf
         joints = self.kin.spec.arms[arm].joints
-        c = self.guard.check({**q_current, **dict(zip(joints, (float(v) for v in q)))})
+        c = self._check({**q_current, **dict(zip(joints, (float(v) for v in q)))})
         return float(min(c.body, c.arm_arm))
+
+    def _check(self, full: Mapping[str, float]):
+        """The motion guard's verdict at ``full``. The last few are kept: a continuation step's seed is the
+        previous step's answer, and a full solve's candidates were judged before they are ranked."""
+        key = tuple(sorted(full.items()))
+        c = self._checks.get(key)
+        if c is None:
+            c = self.guard.check(full)
+            if len(self._checks) >= 16:
+                self._checks.pop(next(iter(self._checks)))
+            self._checks[key] = c
+        return c
 
     def clearance_cost(self, c: float) -> float:
         """The soft clearance cost of clearance ``c`` (m): zero at ``clearance_soft`` and above,
