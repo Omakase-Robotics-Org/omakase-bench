@@ -330,6 +330,70 @@ Reading:
   `press_button`); the half-turn swings with branch flips reported for another solver do not occur here. The
   gate on J1 is therefore a ceiling, not an improvement target.
 
+#### 3.1 EXP-C1: table height and the torso lift
+
+Pre-registered question: does the posture prior need the torso lift, and does the arm still work, flaring its
+elbow, at a high table? `tools/design/tool_use_posture/exp_c1_table_height.py` moves the work surface of
+three `core@1` tasks (with `posture: prefer`) to five heights from 0.65 to 1.10 m (the published table top is
+0.75 m; for `press_button` the button band moves by the same amount), seeds 0 to 3. `fixed` keeps the task's
+lift of 0.10 m; `free` lets the reference raise it by the lift rule (`min_lift`; for `press_button`, which
+has no rule of its own, applied for a level hand). Every episode runs with the every-frame gate. Columns:
+success; episodes whose every frame passes the gate; the smallest guard clearance to the body and the frames
+the guard refuses; the share of arm frames in the band and with the elbow above the shoulder (means over the
+episodes); the largest lateral flare and flare angle (section 2.8; above 90 deg the elbow is above the
+shoulder, and 264 mm is the upper-arm length, the elbow level with the shoulder); the lift used.
+
+| Task | Lift | Surface (m) | Success | Gate ok | Guard min body (mm) | Refused frames | In band (%) | Elbow above (%) | Max flare (mm) | Max flare angle (deg) | Lift used (m) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `touch_cube` | fixed | 0.650 | 4/4 | 1/4 | 46.4 | 0 | 46 | 33.4 | 264 | 177.9 | 0.10 |
+| `touch_cube` | fixed | 0.762 | 4/4 | 1/4 | 46.4 | 0 | 36 | 51.5 | 264 | 179.8 | 0.10 |
+| `touch_cube` | fixed | 0.875 | 2/4 | 0/4 | 39.0 | 0 | 61 | 31.1 | 264 | 179.5 | 0.10 |
+| `touch_cube` | fixed | 0.988 | 2/4 | 0/4 | 1.1 | 1 | 63 | 30.9 | 264 | 179.8 | 0.10 |
+| `touch_cube` | fixed | 1.100 | 0/4 | 2/4 | 35.0 | 0 | 81 | 16.4 | 264 | 180.0 | 0.10 to 0.10 |
+| `touch_cube` | free | 0.650 | 4/4 | 1/4 | 46.4 | 0 | 46 | 33.4 | 264 | 177.9 | 0.10 |
+| `touch_cube` | free | 0.762 | 4/4 | 1/4 | 46.4 | 0 | 45 | 34.4 | 264 | 177.4 | 0.21 |
+| `touch_cube` | free | 0.875 | 4/4 | 0/4 | 46.3 | 0 | 87 | 9.6 | 264 | 176.2 | 0.30 |
+| `touch_cube` | free | 0.988 | 1/4 | 0/4 | 23.1 | 0 | 87 | 8.9 | 264 | 179.9 | 0.30 |
+| `touch_cube` | free | 1.100 | 2/4 | 0/4 | 25.2 | 0 | 87 | 10.9 | 264 | 179.6 | 0.30 |
+| `cube_to_tray` | fixed | 0.650 | 4/4 | 2/4 | 6.8 | 0 | 85 | 9.3 | 264 | 176.6 | 0.10 |
+| `cube_to_tray` | fixed | 0.762 | 3/4 | 1/4 | 13.3 | 0 | 30 | 62.5 | 264 | 179.7 | 0.10 |
+| `cube_to_tray` | fixed | 0.875 | 1/4 | 0/4 | 6.4 | 0 | 56 | 38.1 | 264 | 179.8 | 0.10 |
+| `cube_to_tray` | fixed | 0.988 | 1/4 | 0/4 | 30.6 | 0 | 58 | 34.7 | 264 | 177.1 | 0.10 to 0.10 |
+| `cube_to_tray` | fixed | 1.100 | 0/4 | 1/4 | 16.5 | 0 | 71 | 23.9 | 264 | 179.7 | 0.10 |
+| `cube_to_tray` | free | 0.650 | 4/4 | 2/4 | 6.8 | 0 | 85 | 9.3 | 264 | 176.6 | 0.10 |
+| `cube_to_tray` | free | 0.762 | 3/4 | 2/4 | 21.9 | 0 | 82 | 9.6 | 264 | 170.3 | 0.19 |
+| `cube_to_tray` | free | 0.875 | 3/4 | 2/4 | 21.7 | 0 | 95 | 2.9 | 264 | 170.4 | 0.30 |
+| `cube_to_tray` | free | 0.988 | 3/4 | 0/4 | 27.0 | 0 | 87 | 11.1 | 264 | 180.0 | 0.30 |
+| `cube_to_tray` | free | 1.100 | 1/4 | 0/4 | 7.3 | 0 | 79 | 19.2 | 264 | 179.8 | 0.30 |
+| `press_button` | fixed | 0.650 | 4/4 | 3/4 | 34.7 | 0 | 97 | 0.0 | 96 | 24.6 | 0.10 |
+| `press_button` | fixed | 0.762 | 4/4 | 4/4 | 35.8 | 0 | 100 | 0.0 | 100 | 31.0 | 0.10 |
+| `press_button` | fixed | 0.875 | 3/4 | 3/4 | 12.1 | 0 | 89 | 0.0 | 99 | 49.9 | 0.10 |
+| `press_button` | fixed | 0.988 | 0/4 | 3/4 | 5.2 | 0 | 87 | 10.9 | 264 | 179.5 | 0.10 |
+| `press_button` | fixed | 1.100 | 2/4 | 0/4 | 46.4 | 0 | 18 | 60.2 | 264 | 179.3 | 0.10 |
+| `press_button` | free | 0.650 | 4/4 | 3/4 | 34.7 | 0 | 97 | 0.0 | 96 | 24.6 | 0.10 |
+| `press_button` | free | 0.762 | 4/4 | 4/4 | 35.8 | 0 | 100 | 0.0 | 100 | 31.0 | 0.10 |
+| `press_button` | free | 0.875 | 3/4 | 3/4 | 12.1 | 0 | 89 | 0.0 | 99 | 49.9 | 0.10 |
+| `press_button` | free | 0.988 | 0/4 | 3/4 | 5.2 | 0 | 87 | 10.9 | 264 | 179.5 | 0.10 |
+| `press_button` | free | 1.100 | 0/4 | 3/4 | 6.9 | 0 | 82 | 10.8 | 264 | 179.1 | 0.15 to 0.19 |
+
+Findings:
+
+- **The lift is needed.** At 0.875 m, raising the lift to 0.30 m takes `touch_cube` from 2/4 to 4/4 and from
+  61 to 87 % in band, `cube_to_tray` from 1/4 to 3/4 and from 56 to 95 %. At the published height a lift of
+  0.19 to 0.21 m takes `cube_to_tray` from 30 to 82 % in band (elbow above the shoulder 62.5 to 9.6 %).
+- **Above about 1 m the lift runs out.** The D1's lift stops at 0.30 m; from a 0.99 m surface on, success
+  drops to 0 to 3 of 4 and the refusals are wrist limits and unreachable poses. `press_button` with the button
+  band at 1.19 m or higher fails with either lift: a level hand's lift rule asks for no more lift there, and
+  the reach is the limit.
+- **The guard holds.** No refused frame except one (`touch_cube`, fixed, 0.99 m, 1.1 mm to the body).
+- **Few of these episodes are clean enough to publish.** Most gate failures are out-of-band frames while the
+  arm swings between home and a low, near-centre target with the elbow over the top. The tilted reference
+  now ranks plans by out-of-band waypoints first (`subjects/scripted.py`, `_assess`), which halved the
+  out-of-band frames where an in-band plan exists (42 to 16 frames on `touch_cube` seed 2 at 0.65 m); where
+  none exists at lift 0.10 m the episode stays out of band. The highest surface with an episode that
+  succeeds and passes every frame is 0.875 m (`cube_to_tray` seed 1, lift 0.30 m, flare 44.7 deg / 154 mm, in
+  band throughout, guard minimum 46.3 mm).
+
 ### 4. Tool grasp conventions
 
 #### 4.1 Frames
