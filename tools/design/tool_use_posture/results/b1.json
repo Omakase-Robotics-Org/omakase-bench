@@ -1,0 +1,186 @@
+{
+ "torsion": {
+  "cam_out": {
+   "5.0": 0.16,
+   "10.0": 0.3000000000000001,
+   "15.0": 0.4100000000000002,
+   "20.0": 0.5400000000000003
+  },
+  "scripted": {
+   "seated": 40,
+   "n": 40,
+   "stripped": 0,
+   "cam_outs_total": 0,
+   "seat_torque_min_max": [
+    0.2724430041828583,
+    0.27455674640387295
+   ],
+   "turns_mean": 4.151932234531552,
+   "time_mean_s": 8.861999999999629,
+   "realtime_factor": 424.9319755316641
+  },
+  "low_push": {
+   "turns": 4.07556967804313,
+   "advance_mm": 4.0755726546152165,
+   "seat_torque": 0.13602542047763377,
+   "seated": false,
+   "stripped": false,
+   "cam_outs": 9,
+   "slip_deg": 288.24601885733654,
+   "time_s": 17.640000000001102,
+   "peak_driver_torque": 1.0
+  },
+  "over_torque": {
+   "turns": 4.564342415375386,
+   "advance_mm": 4.612998014089627,
+   "seat_torque": 0.0,
+   "seated": false,
+   "stripped": true,
+   "cam_outs": 0,
+   "slip_deg": 11.715551305763302,
+   "time_s": 7.719999999999372,
+   "peak_driver_torque": 1.0
+  },
+  "misplaced_6mm": {
+   "turns": 1.2699820750526302e-05,
+   "advance_mm": 0.00014225651832406943,
+   "seat_torque": 0.0,
+   "seated": false,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 26.945518336608593,
+   "time_s": 31.099999999993642,
+   "peak_driver_torque": 1.0
+  },
+  "axial_60N_10s_turn_deg": 0.006228624999443329,
+  "creep_deg_20s_at_80pct": 2.2860794429289326,
+  "helix_residual_um": 36.68004971752684,
+  "dt": {
+   "0.002": {
+    "turns": 4.15232269758701,
+    "advance_mm": 4.152323290336086,
+    "seat_torque": 0.27418085565661865,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 3.39693724126231,
+    "time_s": 8.959999999999662,
+    "peak_driver_torque": 1.0
+   },
+   "0.001": {
+    "turns": 4.153005235138916,
+    "advance_mm": 4.153005806689233,
+    "seat_torque": 0.2754094232500478,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 1.626917679871667,
+    "time_s": 8.920000000000496,
+    "peak_driver_torque": 0.30511245737462533
+   },
+   "0.0005": {
+    "turns": 4.152547378685121,
+    "advance_mm": 4.1525479644555245,
+    "seat_torque": 0.2745852816332174,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 0.0,
+    "time_s": 8.839999999999312,
+    "peak_driver_torque": 0.30376965784451504
+   }
+  }
+ },
+ "slot": {
+  "cam_out": {
+   "5.0": NaN,
+   "10.0": NaN,
+   "15.0": NaN,
+   "20.0": NaN
+  },
+  "scripted": {
+   "seated": 19,
+   "n": 40,
+   "stripped": 0,
+   "cam_outs_total": 8,
+   "seat_torque_min_max": [
+    0.0,
+    0.2773204996540133
+   ],
+   "turns_mean": 2.0616007588300236,
+   "time_mean_s": 21.241999999996615,
+   "realtime_factor": 264.07154352248654
+  },
+  "low_push": {
+   "turns": 4.152894149285523,
+   "advance_mm": 4.147869481383019,
+   "seat_torque": 0.2752094687139427,
+   "seated": true,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 12.74237911868863,
+   "time_s": 8.759999999999595,
+   "peak_driver_torque": 1.0
+  },
+  "over_torque": {
+   "turns": 4.565149587196945,
+   "advance_mm": 4.611952602938444,
+   "seat_torque": 0.0,
+   "seated": false,
+   "stripped": true,
+   "cam_outs": 0,
+   "slip_deg": 40.42327155880075,
+   "time_s": 7.719999999999372,
+   "peak_driver_torque": 1.0
+  },
+  "misplaced_6mm": {
+   "turns": 4.153916216276927,
+   "advance_mm": 4.148891332247797,
+   "seat_torque": 0.2770491892984678,
+   "seated": true,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 38.8647318688278,
+   "time_s": 8.719999999999581,
+   "peak_driver_torque": 1.0
+  },
+  "axial_60N_10s_turn_deg": 0.010806545443051433,
+  "creep_deg_20s_at_80pct": 2.349310421761271,
+  "helix_residual_um": 36.56756651341381,
+  "dt": {
+   "0.002": {
+    "turns": 4.1529343466328985,
+    "advance_mm": 4.147909648042226,
+    "seat_torque": 0.27528182393921674,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 11.723241811149668,
+    "time_s": 8.739999999999588,
+    "peak_driver_torque": 1.0
+   },
+   "0.001": {
+    "turns": 4.153219940282027,
+    "advance_mm": 4.148195236063051,
+    "seat_torque": 0.27579589250765,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 8.363230559017888,
+    "time_s": 8.64000000000065,
+    "peak_driver_torque": 0.30450127028038376
+   },
+   "0.0005": {
+    "turns": 4.154076774830947,
+    "advance_mm": 4.149052037598487,
+    "seat_torque": 0.27733819469570387,
+    "seated": true,
+    "stripped": false,
+    "cam_outs": 0,
+    "slip_deg": 7.770247612913424,
+    "time_s": 8.619999999999044,
+    "peak_driver_torque": 0.30610145081099815
+   }
+  }
+ }
+}

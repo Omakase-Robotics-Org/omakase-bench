@@ -1,0 +1,613 @@
+{
+ "summary": {
+  "seated": 20,
+  "episodes": 20,
+  "seat_torque": {
+   "min": 0.2753025747360641,
+   "median": 0.2790515845474928,
+   "max": 0.2831788893087738
+  },
+  "turns": {
+   "min": 4.152945874853369,
+   "median": 4.155028658081941,
+   "max": 4.157321605171541
+  },
+  "strokes": {
+   "min": 17.0,
+   "median": 20.0,
+   "max": 22.0
+  },
+  "sweep_deg": {
+   "min": 85.0,
+   "median": 90.0,
+   "max": 105.0
+  },
+  "time_s": {
+   "min": 55.08000000003228,
+   "median": 57.9700000000293,
+   "max": 60.34000000001911
+  },
+  "tip_force_mean": {
+   "min": 15.9280781539072,
+   "median": 16.592219367009243,
+   "max": 16.751766639264662
+  },
+  "in_band_pct": {
+   "min": 60.93857832988268,
+   "median": 65.6289126948769,
+   "max": 86.03508771929825
+  },
+  "j1_swing_deg": {
+   "min": 17.878713149472606,
+   "median": 21.71705868786534,
+   "max": 33.07974436654734
+  },
+  "cam_outs": {
+   "min": 0.0,
+   "median": 0.0,
+   "max": 0.0
+  }
+ },
+ "episodes": [
+  {
+   "episode": 0,
+   "screw_xy": [
+    0.4509569349857163,
+    -0.2476255943483356
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28255604347375085,
+   "turns": 4.156975579707639,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 43.74427870368854,
+   "strokes": 18,
+   "sweep_deg": 100.0,
+   "time_s": 57.32000000002848,
+   "tip_force_mean": 16.371247652407984,
+   "tip_force_p05_p95": [
+    11.112706903704145,
+    23.876145467598366
+   ],
+   "helix_residual_um": 0.11469388245567702,
+   "in_band_pct": 86.03508771929825,
+   "j1_swing_deg": 23.42546848266028,
+   "press_cmd_mm": 6.191940439200338
+  },
+  {
+   "episode": 1,
+   "screw_xy": [
+    0.40132221084228237,
+    -0.18240757129596732
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28039648688494745,
+   "turns": 4.155775826047193,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 53.40262352149607,
+   "strokes": 18,
+   "sweep_deg": 100.0,
+   "time_s": 57.96000000002926,
+   "tip_force_mean": 15.9280781539072,
+   "tip_force_p05_p95": [
+    9.699302193931182,
+    23.149989184552553
+   ],
+   "helix_residual_um": 0.11473114474875451,
+   "in_band_pct": 81.18881118881119,
+   "j1_swing_deg": 28.25641922885504,
+   "press_cmd_mm": 5.8181380210651366
+  },
+  {
+   "episode": 2,
+   "screw_xy": [
+    0.4730204461822177,
+    -0.20720370690793843
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2772942082192047,
+   "turns": 4.154052337899558,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 50.93767028918641,
+   "strokes": 22,
+   "sweep_deg": 85.0,
+   "time_s": 60.34000000001911,
+   "tip_force_mean": 16.69087009783108,
+   "tip_force_p05_p95": [
+    8.401162218843993,
+    26.25509755209844
+   ],
+   "helix_residual_um": 0.11478467362453088,
+   "in_band_pct": 63.213811420982736,
+   "j1_swing_deg": 20.905318706893755,
+   "press_cmd_mm": 4.959386724915579
+  },
+  {
+   "episode": 3,
+   "screw_xy": [
+    0.4434899993172338,
+    -0.1677913091454678
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2753025747360641,
+   "turns": 4.152945874853369,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 38.22912120017131,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 57.58000000002565,
+   "tip_force_mean": 16.69321432298966,
+   "tip_force_p05_p95": [
+    8.32387126935065,
+    26.40736505875209
+   ],
+   "helix_residual_um": 0.11481903857898934,
+   "in_band_pct": 67.1939477303989,
+   "j1_swing_deg": 23.06324527593879,
+   "press_cmd_mm": 4.765303235211914
+  },
+  {
+   "episode": 4,
+   "screw_xy": [
+    0.46526828432972256,
+    -0.27967137997958225
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27912042638611134,
+   "turns": 4.15506690354784,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 42.01044856845439,
+   "strokes": 18,
+   "sweep_deg": 100.0,
+   "time_s": 57.360000000030574,
+   "tip_force_mean": 16.49173801801373,
+   "tip_force_p05_p95": [
+    11.243851109049045,
+    23.760047541828072
+   ],
+   "helix_residual_um": 0.11475316279412756,
+   "in_band_pct": 82.05479452054794,
+   "j1_swing_deg": 29.884274917120145,
+   "press_cmd_mm": 6.287542315332376
+  },
+  {
+   "episode": 5,
+   "screw_xy": [
+    0.40268684602443716,
+    -0.1924413464284067
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28040980984035524,
+   "turns": 4.155783227689086,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 49.10876188831364,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 58.04000000002495,
+   "tip_force_mean": 16.60705185783289,
+   "tip_force_p05_p95": [
+    9.037401360543234,
+    26.81156981557256
+   ],
+   "helix_residual_um": 0.11473091501758986,
+   "in_band_pct": 66.59850034083163,
+   "j1_swing_deg": 22.109657560777517,
+   "press_cmd_mm": 4.90375664548842
+  },
+  {
+   "episode": 6,
+   "screw_xy": [
+    0.41405244964820476,
+    -0.1764185293180136
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28256769496478473,
+   "turns": 4.156982052758214,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 52.00056011474066,
+   "strokes": 18,
+   "sweep_deg": 100.0,
+   "time_s": 57.980000000029335,
+   "tip_force_mean": 15.930725168412629,
+   "tip_force_p05_p95": [
+    9.842814863303012,
+    22.988221240885544
+   ],
+   "helix_residual_um": 0.11469368202225716,
+   "in_band_pct": 81.73547935619314,
+   "j1_swing_deg": 28.825478499102992,
+   "press_cmd_mm": 5.921735939840495
+  },
+  {
+   "episode": 7,
+   "screw_xy": [
+    0.4239769512429908,
+    -0.229277533456281
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2803551973391406,
+   "turns": 4.1557528874106335,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 29.80280996434075,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 58.040000000025216,
+   "tip_force_mean": 16.45532066998507,
+   "tip_force_p05_p95": [
+    8.654834300288046,
+    24.48664354856428
+   ],
+   "helix_residual_um": 0.11473185810260966,
+   "in_band_pct": 64.16382252559727,
+   "j1_swing_deg": 19.96758091434646,
+   "press_cmd_mm": 4.888586774042662
+  },
+  {
+   "episode": 8,
+   "screw_xy": [
+    0.40226557369163707,
+    -0.26508600682005234
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27618950788713725,
+   "turns": 4.153438615492854,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 36.02075515379214,
+   "strokes": 17,
+   "sweep_deg": 105.0,
+   "time_s": 56.62000000002965,
+   "tip_force_mean": 16.123221970597466,
+   "tip_force_p05_p95": [
+    10.68402458198217,
+    22.57770704659648
+   ],
+   "helix_residual_um": 0.11480373484848427,
+   "in_band_pct": 82.90657439446366,
+   "j1_swing_deg": 33.07974436654734,
+   "press_cmd_mm": 5.857060187831665
+  },
+  {
+   "episode": 9,
+   "screw_xy": [
+    0.45177516092594,
+    -0.20615378662224954
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27898274270887424,
+   "turns": 4.1549904126160415,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 34.60917567529764,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 58.28000000002423,
+   "tip_force_mean": 16.661639616873,
+   "tip_force_p05_p95": [
+    8.324150166663422,
+    27.076902820703882
+   ],
+   "helix_residual_um": 0.1147555388925775,
+   "in_band_pct": 64.3543956043956,
+   "j1_swing_deg": 19.930652320855415,
+   "press_cmd_mm": 4.947207022974204
+  },
+  {
+   "episode": 10,
+   "screw_xy": [
+    0.4306942043409507,
+    -0.16033480770529468
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28274877288634825,
+   "turns": 4.157082651603527,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 41.125232205634184,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 57.68000000002558,
+   "tip_force_mean": 16.703054848556338,
+   "tip_force_p05_p95": [
+    7.873341420088981,
+    25.94288461799331
+   ],
+   "helix_residual_um": 0.11469055678781093,
+   "in_band_pct": 66.11796982167353,
+   "j1_swing_deg": 22.327376582375823,
+   "press_cmd_mm": 4.820348859410998
+  },
+  {
+   "episode": 11,
+   "screw_xy": [
+    0.45484335875845555,
+    -0.20194488684786205
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27542576228519977,
+   "turns": 4.153014312380667,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 32.95883933140823,
+   "strokes": 22,
+   "sweep_deg": 85.0,
+   "time_s": 60.18000000001975,
+   "tip_force_mean": 16.669850995480886,
+   "tip_force_p05_p95": [
+    8.551496195966122,
+    26.329959058613557
+   ],
+   "helix_residual_um": 0.11481691299455865,
+   "in_band_pct": 63.12292358803987,
+   "j1_swing_deg": 19.770850058587822,
+   "press_cmd_mm": 5.012591838408629
+  },
+  {
+   "episode": 12,
+   "screw_xy": [
+    0.45507573844567517,
+    -0.23332942912250756
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.28089222783606194,
+   "turns": 4.156051237686701,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 32.1226367474273,
+   "strokes": 21,
+   "sweep_deg": 85.0,
+   "time_s": 57.48000000002626,
+   "tip_force_mean": 16.577386876185592,
+   "tip_force_p05_p95": [
+    8.282688650369675,
+    26.20084030411412
+   ],
+   "helix_residual_um": 0.1147225910623495,
+   "in_band_pct": 60.93857832988268,
+   "j1_swing_deg": 17.878713149472606,
+   "press_cmd_mm": 4.86264780170619
+  },
+  {
+   "episode": 13,
+   "screw_xy": [
+    0.4577190672155265,
+    -0.21695748130291292
+   ],
+   "lift": 0.1,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2831788893087738,
+   "turns": 4.157321605171541,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 62.69443352334912,
+   "strokes": 19,
+   "sweep_deg": 95.0,
+   "time_s": 58.14000000002948,
+   "tip_force_mean": 16.11309082640906,
+   "tip_force_p05_p95": [
+    10.523944743724144,
+    22.557493187053826
+   ],
+   "helix_residual_um": 0.11468313674579955,
+   "in_band_pct": 67.03601108033241,
+   "j1_swing_deg": 20.79707812166604,
+   "press_cmd_mm": 6.1818983985908815
+  },
+  {
+   "episode": 14,
+   "screw_xy": [
+    0.42481935004471644,
+    -0.22169975694018532
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2797836917985098,
+   "turns": 4.155435384332505,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 29.274634172370263,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 57.9600000000254,
+   "tip_force_mean": 16.625031580389255,
+   "tip_force_p05_p95": [
+    8.540861631316837,
+    26.364416766899076
+   ],
+   "helix_residual_um": 0.11474171847207504,
+   "in_band_pct": 64.18318523581681,
+   "j1_swing_deg": 19.549095457887105,
+   "press_cmd_mm": 4.867686283680376
+  },
+  {
+   "episode": 15,
+   "screw_xy": [
+    0.4747234812765,
+    -0.23706457639491157
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.2781892624419513,
+   "turns": 4.154549590245528,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 24.931620260165094,
+   "strokes": 21,
+   "sweep_deg": 85.0,
+   "time_s": 57.320000000026255,
+   "tip_force_mean": 16.751766639264662,
+   "tip_force_p05_p95": [
+    8.270034172600724,
+    26.935919611310354
+   ],
+   "helix_residual_um": 0.11476922977607384,
+   "in_band_pct": 62.56055363321799,
+   "j1_swing_deg": 18.52178662814401,
+   "press_cmd_mm": 4.747574235187969
+  },
+  {
+   "episode": 16,
+   "screw_xy": [
+    0.44572238645838086,
+    -0.24137567307088698
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27884464750715465,
+   "turns": 4.15491369305953,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 24.50052895999055,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 58.20000000002469,
+   "tip_force_mean": 16.52578001979591,
+   "tip_force_p05_p95": [
+    8.240162089748107,
+    26.31797237909489
+   ],
+   "helix_residual_um": 0.11475792167058019,
+   "in_band_pct": 61.98347107438016,
+   "j1_swing_deg": 22.395988924288435,
+   "press_cmd_mm": 4.808296192635406
+  },
+  {
+   "episode": 17,
+   "screw_xy": [
+    0.42703289804057065,
+    -0.23300571993662067
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.275592468772645,
+   "turns": 4.153106927095914,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 39.379134567549286,
+   "strokes": 19,
+   "sweep_deg": 90.0,
+   "time_s": 55.08000000003228,
+   "tip_force_mean": 16.492034607840033,
+   "tip_force_p05_p95": [
+    8.215661313212106,
+    25.58600293269396
+   ],
+   "helix_residual_um": 0.11481403730962542,
+   "in_band_pct": 64.14686825053995,
+   "j1_swing_deg": 21.4713185603067,
+   "press_cmd_mm": 5.018731815930226
+  },
+  {
+   "episode": 18,
+   "screw_xy": [
+    0.4712219481603834,
+    -0.25274108877599444
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27574567253724636,
+   "turns": 4.15319204029847,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 40.02945580692385,
+   "strokes": 22,
+   "sweep_deg": 85.0,
+   "time_s": 60.160000000019636,
+   "tip_force_mean": 16.732684263476038,
+   "tip_force_p05_p95": [
+    8.515250526715523,
+    26.442238317503023
+   ],
+   "helix_residual_um": 0.11481139306282473,
+   "in_band_pct": 66.02265156562292,
+   "j1_swing_deg": 18.766381400047415,
+   "press_cmd_mm": 5.645835838245311
+  },
+  {
+   "episode": 19,
+   "screw_xy": [
+    0.4067212274865908,
+    -0.1800827022815923
+   ],
+   "lift": 0.2,
+   "exit": "finished",
+   "detail": "",
+   "seated": true,
+   "seat_torque": 0.27593391844042026,
+   "turns": 4.153296621355789,
+   "stripped": false,
+   "cam_outs": 0,
+   "slip_deg": 53.01878181683146,
+   "strokes": 20,
+   "sweep_deg": 90.0,
+   "time_s": 58.0400000000249,
+   "tip_force_mean": 16.6616360837427,
+   "tip_force_p05_p95": [
+    8.365005017356985,
+    26.006725569891177
+   ],
+   "helix_residual_um": 0.11480814568823328,
+   "in_band_pct": 65.23517382413088,
+   "j1_swing_deg": 21.962798815423984,
+   "press_cmd_mm": 5.011258487167339
+  }
+ ]
+}

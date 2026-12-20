@@ -1,0 +1,218 @@
+[
+ {
+  "layout": "V0",
+  "lift": 0.1,
+  "positions": 9,
+  "reachable": 9,
+  "range_median": 110.0,
+  "range_min": 95.0,
+  "range_max": 115.0,
+  "band_share_mean": 0.6575862141079533,
+  "j1_swing_median": 31.43028570395742,
+  "best": {
+   "range": 115.0,
+   "band": 0.6666666666666666,
+   "j1": 42.628811515470936,
+   "lo": -40.0,
+   "hi": 75.0
+  }
+ },
+ {
+  "layout": "V0",
+  "lift": 0.2,
+  "positions": 9,
+  "reachable": 9,
+  "range_median": 95.0,
+  "range_min": 85.0,
+  "range_max": 95.0,
+  "band_share_mean": 0.6388888888888888,
+  "j1_swing_median": 25.8424915486396,
+  "best": {
+   "range": 95.0,
+   "band": 0.65,
+   "j1": 30.2476979621317,
+   "lo": -30.0,
+   "hi": 65.0
+  }
+ },
+ {
+  "layout": "V0",
+  "lift": 0.3,
+  "positions": 9,
+  "reachable": 9,
+  "range_median": 70.0,
+  "range_min": 50.0,
+  "range_max": 70.0,
+  "band_share_mean": 0.6324915824915824,
+  "j1_swing_median": 16.385383748973567,
+  "best": {
+   "range": 70.0,
+   "band": 0.5333333333333333,
+   "j1": 15.32007584456928,
+   "lo": -25.0,
+   "hi": 45.0
+  }
+ },
+ {
+  "layout": "V90",
+  "lift": 0.1,
+  "positions": 9,
+  "reachable": 3,
+  "range_median": 0.0,
+  "range_min": 0.0,
+  "range_max": 55.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 0.0,
+  "best": {
+   "range": 55.0,
+   "band": 0.0,
+   "j1": 0.4155900949882113,
+   "lo": 65.0,
+   "hi": 120.0
+  }
+ },
+ {
+  "layout": "V90",
+  "lift": 0.2,
+  "positions": 9,
+  "reachable": 6,
+  "range_median": 60.0,
+  "range_min": 0.0,
+  "range_max": 355.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 0.6597810737695335,
+  "best": {
+   "range": 355.0,
+   "band": 0.0,
+   "j1": 8.787636754235812,
+   "lo": -165.0,
+   "hi": 190.0
+  }
+ },
+ {
+  "layout": "V90",
+  "lift": 0.3,
+  "positions": 9,
+  "reachable": 6,
+  "range_median": 350.0,
+  "range_min": 0.0,
+  "range_max": 360.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 5.802999701418938,
+  "best": {
+   "range": 360.0,
+   "band": 0.0,
+   "j1": 16.45248801610706,
+   "lo": -190.0,
+   "hi": 170.0
+  }
+ },
+ {
+  "layout": "H0",
+  "lift": 0.1,
+  "positions": 12,
+  "reachable": 3,
+  "range_median": 0.0,
+  "range_min": 0.0,
+  "range_max": 55.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 0.0,
+  "best": {
+   "range": 55.0,
+   "band": 0.0,
+   "j1": 10.697597042917169,
+   "lo": -145.0,
+   "hi": -90.0
+  }
+ },
+ {
+  "layout": "H0",
+  "lift": 0.2,
+  "positions": 12,
+  "reachable": 7,
+  "range_median": 20.0,
+  "range_min": 0.0,
+  "range_max": 65.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 4.298002099421584,
+  "best": {
+   "range": 65.0,
+   "band": 0.0,
+   "j1": 16.019006620147564,
+   "lo": -145.0,
+   "hi": -80.0
+  }
+ },
+ {
+  "layout": "H0",
+  "lift": 0.3,
+  "positions": 12,
+  "reachable": 8,
+  "range_median": 25.0,
+  "range_min": 0.0,
+  "range_max": 70.0,
+  "band_share_mean": 0.0,
+  "j1_swing_median": 6.737437266533613,
+  "best": {
+   "range": 70.0,
+   "band": 0.0,
+   "j1": 13.519334845920767,
+   "lo": -130.0,
+   "hi": -60.0
+  }
+ },
+ {
+  "layout": "H90",
+  "lift": 0.1,
+  "positions": 12,
+  "reachable": 6,
+  "range_median": 195.0,
+  "range_min": 0.0,
+  "range_max": 445.0,
+  "band_share_mean": 0.22754703583746902,
+  "j1_swing_median": 9.093488816179422,
+  "best": {
+   "range": 445.0,
+   "band": 0.5,
+   "j1": 85.16399438221252,
+   "lo": -345.0,
+   "hi": 100.0
+  }
+ },
+ {
+  "layout": "H90",
+  "lift": 0.2,
+  "positions": 12,
+  "reachable": 9,
+  "range_median": 390.0,
+  "range_min": 0.0,
+  "range_max": 460.0,
+  "band_share_mean": 0.39480183507251937,
+  "j1_swing_median": 31.90830416728422,
+  "best": {
+   "range": 460.0,
+   "band": 0.5913978494623656,
+   "j1": 56.82320515180718,
+   "lo": -345.0,
+   "hi": 115.0
+  }
+ },
+ {
+  "layout": "H90",
+  "lift": 0.3,
+  "positions": 12,
+  "reachable": 12,
+  "range_median": 407.5,
+  "range_min": 295.0,
+  "range_max": 460.0,
+  "band_share_mean": 0.6630655048789095,
+  "j1_swing_median": 34.40057384572452,
+  "best": {
+   "range": 460.0,
+   "band": 0.6344086021505376,
+   "j1": 40.27395410539325,
+   "lo": -335.0,
+   "hi": 125.0
+  }
+ }
+]

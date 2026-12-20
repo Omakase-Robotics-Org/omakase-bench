@@ -1,0 +1,362 @@
+[
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.1,
+  "task": "core/touch_cube",
+  "success": 13,
+  "episodes": 20,
+  "in_band_pct": 40.5,
+  "elbow_above_pct": 23.9,
+  "j1_median_deg": 43.6,
+  "j1_max_deg": 70.6,
+  "sim_s": 6.7,
+  "failures": [
+   [
+    0,
+    "finished",
+    ""
+   ],
+   [
+    2,
+    "error:subject",
+    "Refused: cannot reach (0.324, 0.083, 0.875) with that orientation: unreachable: closest pose is 6 mm and 1 deg from the target"
+   ],
+   [
+    8,
+    "error:subject",
+    "Refused: cannot reach (0.329, 0.078, 0.875) with that orientation: unreachable: closest pose is 10 mm and 1 deg from the target"
+   ],
+   [
+    11,
+    "finished",
+    ""
+   ],
+   [
+    12,
+    "error:subject",
+    "Refused: cannot reach (0.325, -0.090, 0.875) with that orientation: unreachable: closest pose is 7 mm and 1 deg from the target"
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.1,
+  "task": "core/cube_to_tray",
+  "success": 14,
+  "episodes": 20,
+  "in_band_pct": 44.8,
+  "elbow_above_pct": 42.0,
+  "j1_median_deg": 49.9,
+  "j1_max_deg": 79.9,
+  "sim_s": 9.5,
+  "failures": [
+   [
+    0,
+    "error:subject",
+    "Refused: cannot reach (0.317, 0.211, 0.848) with that orientation: unreachable: closest pose is 6 mm and 1 deg from the target"
+   ],
+   [
+    5,
+    "error:subject",
+    "Refused: cannot reach (0.324, 0.206, 0.848) with that orientation: unreachable: closest pose is 18 mm and 3 deg from the target"
+   ],
+   [
+    8,
+    "error:subject",
+    "Refused: cannot reach (0.333, 0.197, 0.848) with that orientation: unreachable: closest pose is 21 mm and 3 deg from the target"
+   ],
+   [
+    12,
+    "error:subject",
+    "Refused: cannot reach (0.329, 0.203, 0.848) with that orientation: unreachable: closest pose is 8 mm and 1 deg from the target"
+   ],
+   [
+    13,
+    "error:subject",
+    "Refused: cannot reach (0.314, 0.196, 0.848) with that orientation: unreachable: closest pose is 5 mm and 1 deg from the target"
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.2,
+  "task": "core/touch_cube",
+  "success": 20,
+  "episodes": 20,
+  "in_band_pct": 62.8,
+  "elbow_above_pct": 9.6,
+  "j1_median_deg": 44.7,
+  "j1_max_deg": 60.3,
+  "sim_s": 12.3,
+  "failures": []
+ },
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.2,
+  "task": "core/cube_to_tray",
+  "success": 20,
+  "episodes": 20,
+  "in_band_pct": 78.0,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 62.7,
+  "j1_max_deg": 70.4,
+  "sim_s": 16.5,
+  "failures": []
+ },
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.3,
+  "task": "core/touch_cube",
+  "success": 20,
+  "episodes": 20,
+  "in_band_pct": 73.6,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 46.1,
+  "j1_max_deg": 104.5,
+  "sim_s": 18.3,
+  "failures": []
+ },
+ {
+  "tilt_deg": 45.0,
+  "lift": 0.3,
+  "task": "core/cube_to_tray",
+  "success": 16,
+  "episodes": 20,
+  "in_band_pct": 84.6,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 55.9,
+  "j1_max_deg": 64.8,
+  "sim_s": 22.4,
+  "failures": [
+   [
+    3,
+    "finished",
+    ""
+   ],
+   [
+    9,
+    "finished",
+    ""
+   ],
+   [
+    13,
+    "finished",
+    ""
+   ],
+   [
+    18,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.1,
+  "task": "core/touch_cube",
+  "success": 12,
+  "episodes": 20,
+  "in_band_pct": 52.9,
+  "elbow_above_pct": 17.6,
+  "j1_median_deg": 37.8,
+  "j1_max_deg": 58.6,
+  "sim_s": 7.0,
+  "failures": [
+   [
+    2,
+    "finished",
+    ""
+   ],
+   [
+    5,
+    "finished",
+    ""
+   ],
+   [
+    6,
+    "finished",
+    ""
+   ],
+   [
+    8,
+    "error:subject",
+    "Refused: cannot reach (0.311, 0.083, 0.850) with that orientation: unreachable: closest pose is 20 mm and 3 deg from the target"
+   ],
+   [
+    9,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.1,
+  "task": "core/cube_to_tray",
+  "success": 19,
+  "episodes": 20,
+  "in_band_pct": 73.8,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 62.2,
+  "j1_max_deg": 70.6,
+  "sim_s": 11.2,
+  "failures": [
+   [
+    6,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.2,
+  "task": "core/touch_cube",
+  "success": 13,
+  "episodes": 20,
+  "in_band_pct": 76.4,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 37.8,
+  "j1_max_deg": 58.8,
+  "sim_s": 12.8,
+  "failures": [
+   [
+    1,
+    "finished",
+    ""
+   ],
+   [
+    2,
+    "finished",
+    ""
+   ],
+   [
+    3,
+    "finished",
+    ""
+   ],
+   [
+    6,
+    "finished",
+    ""
+   ],
+   [
+    8,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.2,
+  "task": "core/cube_to_tray",
+  "success": 16,
+  "episodes": 20,
+  "in_band_pct": 82.9,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 53.3,
+  "j1_max_deg": 62.0,
+  "sim_s": 16.8,
+  "failures": [
+   [
+    3,
+    "finished",
+    ""
+   ],
+   [
+    4,
+    "finished",
+    ""
+   ],
+   [
+    9,
+    "finished",
+    ""
+   ],
+   [
+    13,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.3,
+  "task": "core/touch_cube",
+  "success": 6,
+  "episodes": 20,
+  "in_band_pct": 74.9,
+  "elbow_above_pct": 0.0,
+  "j1_median_deg": 43.8,
+  "j1_max_deg": 76.3,
+  "sim_s": 18.5,
+  "failures": [
+   [
+    0,
+    "finished",
+    ""
+   ],
+   [
+    1,
+    "finished",
+    ""
+   ],
+   [
+    2,
+    "finished",
+    ""
+   ],
+   [
+    3,
+    "finished",
+    ""
+   ],
+   [
+    4,
+    "finished",
+    ""
+   ]
+  ]
+ },
+ {
+  "tilt_deg": 60.0,
+  "lift": 0.3,
+  "task": "core/cube_to_tray",
+  "success": 12,
+  "episodes": 20,
+  "in_band_pct": 77.6,
+  "elbow_above_pct": 0.6,
+  "j1_median_deg": 51.5,
+  "j1_max_deg": 72.2,
+  "sim_s": 23.1,
+  "failures": [
+   [
+    2,
+    "finished",
+    ""
+   ],
+   [
+    3,
+    "finished",
+    ""
+   ],
+   [
+    5,
+    "finished",
+    ""
+   ],
+   [
+    6,
+    "finished",
+    ""
+   ],
+   [
+    8,
+    "finished",
+    ""
+   ]
+  ]
+ }
+]
