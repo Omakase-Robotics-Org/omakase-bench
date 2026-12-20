@@ -57,7 +57,8 @@ exponential backoff).
 What models see is generated from the functions in `harness/api.py`:
 `get_state`, `list_objects`, `move_ee`, `move_ee_by`, `open_gripper`,
 `close_gripper`, `go_home`, `set_lift`, `look_at`, `move_base`, `wait`,
-`camera_image`. Coordinates are metres in the robot base frame (x forward,
+`camera_image`, and in tasks that opt into posture `move_ee_pose` and the
+`tilt_deg` argument of `move_ee`. Coordinates are metres in the robot base frame (x forward,
 y left, z up). A call that cannot be carried out is refused before anything
 moves, with the reason. `list_objects` reports ground-truth poses (a perfect
 detector); a photo-only track is planned.
@@ -69,6 +70,29 @@ nonzero `left_m`, and `forward_m` with `turn_deg` drives an arc. A
 `holonomic` base (the default when `drive` is omitted) translates in any
 direction while turning. The generated docs state the drive type of the
 robot in the episode.
+
+## Arm posture and the motion guard
+
+A task opts into the posture prior with `posture: off | prefer | require` at the top level of its YAML
+(absent means `off`; every published task is `off`). With `prefer` or `require` the IK is `dls_posture`,
+which picks among a target's solutions the one nearest a working posture with the least joint travel, the
+API offers `move_ee(..., tilt_deg=)` and `move_ee_pose`, move results carry `posture: {in_band,
+elbow_above_shoulder_mm}`, the prompt states the band, and the robot's coupled joint limits are enforced.
+`require` refuses an out-of-band move before anything moves. The robot declares the band, the working
+posture (`ready_offset_deg`), the joint weights and the coupled limits in `robot.yaml`
+(`arms.<arm>.posture`, `coupled_limits`). The algorithm and its measurements are in
+`docs/design/tool_use_posture.md` section 2.
+
+A robot may name a motion guard in `robot.yaml` (`guard: <module>`, interface in `robots/guard.py`); the D1's
+is the one its controller enforces (5 mm to the body, 45 mm between the arms). Every control tick of every
+episode is checked and the episode row records the minimum clearances and the refused ticks (`guard`; never
+scored). In a task with `posture` other than `off` the guard is also enforced: the IK rejects refused
+solutions and `Session.command_joints` drops an arm's targets the guard refuses, with the reason.
+
+Episodes also record `posture` metrics per task (in-band share, elbow above shoulder, joint-1 excursion,
+coupled-limit share) for robots that declare a band, whatever the task's mode. `harness/frame_gate.py`
+checks every recorded video frame (guard, joint wraps and jumps, optionally the band) and decides whether a
+video may be published.
 
 ## The ee interface
 

@@ -17,12 +17,14 @@ Two additions:
 
 | # | Decision | Basis |
 | --- | --- | --- |
-| A1 | The posture prior lives in this repository: pure geometry in `harness/kinematics/posture.py`, the solver in `harness/kinematics/posture_ik.py`, registered as IK solver `dls_posture`. Other projects consume it from here. | The bench is public, robot-agnostic and already has the plug point (`IKSolver`, `robot.yaml`); section 2.1 |
+| A1 | The posture prior lives in this repository: pure geometry in `harness/kinematics/posture.py`, the solver in `harness/kinematics/posture_ik.py`, registered as IK solver `dls_posture`. The modules depend on nothing outside the bench, so a motion library can carry the same algorithm as a pluggable solver by copying them with their tests. | The bench is public, robot-agnostic and already has the plug point (`IKSolver`, `robot.yaml`); section 2.1 |
 | A2 | A robot declares three joints per arm whose anchors are the shoulder, elbow and wrist points, and the band, in `robot.yaml` (`arms.<arm>.posture`). No block: no prior, no posture metrics, behaviour as today. | Section 2.2; the prototype derives lengths and the wrist offset from those three names |
 | A3 | Three layers: a swivel-targeted elbow task in the IK, a tilted approach from the robot's side, and a torso-lift rule. The IK layer alone does not fix a jaws-down grasp. | EXP-A1: jaws-down tasks stay at 4 to 10 % in band with the IK layer; EXP-A2: 63 to 78 % with all three |
 | A4 | Published suites do not change. The prior is opt-in per task (`posture:` in the task YAML); `core@2` and `manip@2` adopt it once their reference solutions pass with it. Posture is measured in every run and never part of success. | Suites are frozen by hash (D25); EXP-A2 changes the reference programs |
 | A5 | The coupled wrist limit of the D1 (joint 7 against joint 6) is declared in `robot.yaml` (`coupled_limits`) and enforced by the IK and the joint command path for tasks that opt in. | EXP-A1: the published reference solutions are outside the measured limit in 8 to 61 % of samples |
 | A6 | Tool grasp frames are object metadata (`tool:` on a scene object): tool axis, working end, handle. A grasp is `G(theta)` computed by the harness from that and the gripper's pad geometry. The robot API gains a general orientation and a grasp helper; `ee` rows already carry yaw and tilt. | Section 4 |
+| A7 | Continuation solves stay on the arm's branch: one descent from the seed, its null-space reference at most 2 deg per joint from the seed toward the working posture; full solves drop candidates that swing a joint 35 deg further than the current-joint candidate; equivalent hand orientations are tried until one has a straight line. | Section 2.4: `manip/sort` 16/20 to 20/20, `core/press_button` seed 14 fixed; screw strokes' maximum flare 56.4 to 22.2 deg |
+| A8 | The working posture agrees with teleoperation: its home pose is the bench's home, and its stick turns joint 7 positive on the right arm and negative on the left (45 deg/s). Its READY pose is found by IK at run time, with no fixed joint offset, so the bench's `ready_offset_deg` is not copied from it; only the sign convention is. | Comparison of the stick mapping with section 2.4 |
 | B1 | A screw is two joints (turn, advance) coupled through a fixed tendon held at zero length by a tendon equality. A joint equality is not usable. | EXP-B1: joint equality 146 mm off under 30 N; tendon 0.037 mm |
 | B2 | Thread torque is the friction loss of the turn joint, set before every physics step from the turn angle: running torque, then a linear rise past snug, then stripped. The result of a tightening is the *equivalent tightening torque* at the final angle. | Section 6.2; creep 2.3 deg in 20 s at 80 % of the thread torque, back-drive 0.006 deg under 60 N |
 | B3 | The tip engages through torsional friction of one contact in a round recess: largest torque = `r_eff` x axial force. The geometric blade-in-slot model is rejected. | EXP-B1: torsion 40/40 seated, cam-out torque linear in force (slope 0.0250 m for `r_eff` 0.025 m); slot 19/40, seats a screw with the tip 6 mm off and at 4 N |
@@ -30,6 +32,8 @@ Two additions:
 | B5 | Success is physical evidence accumulated over the episode: torque window, not stripped, cam-out slip, share of the turn made under valid engagement, a contact whitelist, the tool put back. | Section 7 |
 | B6 | Robot state gains the wrench at each TCP (`wrist_wrench` backend capability). Without it no model can stop inside a torque window whose stiffness varies per seed. | Section 6.5 |
 | B7 | `tools@1` = `poke_button`, `screw_ratchet` (headline), `screw_panel`, `screw_held_part`, `hammer_peg`; hex key, knife slicing and spatula are deferred to `tools@2`. | Section 8 |
+| B8 | A fingertip-held handle walked out of the pads by about 5 mm per stroke. Two causes, both in the simulation: the URDF mimic equalities at MuJoCo's default stiffness (solref 0.02) let a jaw finger turn 1.9 deg under the 22 N clamp, so the pads stood in a V that squeezed the handle out; and stroke trajectories in 2.5 deg steps per 0.05 s loaded the grasp in impulses (1.3 mm of walk per stroke with the tool in the air). Tool scenes use stiff mimic equalities (solref 0.004 1, solimp 0.99 0.999 0.001); strokes turn in 0.5 deg steps per 0.02 s; the grasp sits 32 mm toward the working end (shorter lever). | 0.12 mm per stroke over 10 strokes (0.28 mm at the handle centre); a 2.64-turn seat in one grasp in 100 s simulated. A jaw-coupling equality, pad no-slip, side-load compliance and hand-frame following had no measurable effect and are not used |
+| B9 | `screw_ratchet` layout: screw at (0.50, -0.26) and torso lift 0.15 m. Moving the screw closer to the body raised the flare (the arm folds outward): 44 to 51 deg over four strokes at 0.40 to 0.44 m, against 39 deg at 0.46 m and 27.5 deg at 0.50 m with lift 0.15. | Reference run: 0 out-of-band frames, maximum flare 21.8 deg, elbow 239 mm or more below the shoulder in every frame, guard minimum 18.8 mm, 0 refused |
 
 ## Part A. Posture and grasp conventions
 
@@ -85,26 +89,26 @@ In this repository, in two modules:
 - `harness/kinematics/posture_ik.py`: `PostureSolver`, an `IKSolver` on the bench's backend-neutral
   `Kinematics`, registered as `dls_posture`.
 
-Why here and not in the internal project where the band was first designed, nor in the publisher's motion
-library:
+Why here:
 
-- The bench is the only one of the three that is public and robot-agnostic, and the question "does this model
-  move the arm like an arm" is a benchmark question for any robot.
+- The question "does this model move the arm like an arm" is a benchmark question for any robot, and the bench
+  is public and robot-agnostic.
 - The plug points exist: `IKSolver` and `register_ik_solver`, `robot.yaml`, one joint-command path
   (`Session.command_joints`), `JointTravel` beside which the posture metrics are recorded.
-- A dependency from an internal project on a public Apache-2.0 package is unproblematic; the reverse is not
-  possible. The internal projects replace their prototype with an import of `omakase_bench.harness.kinematics.posture`
-  (pure geometry) and keep their own solvers, taking the per-target elbow point or a reference posture from it.
-- The teleoperation IK of the motion library gets natural postures from continuity: every tick starts at the
-  current joints, a null-space pull goes to one fixed READY posture (gain 0.15), and a tick moves a joint by at
-  most 0.25 rad. That works for an operator whose hand is rarely jaws-down. A planner that asks for one far
-  pose has no continuity to lean on, and one fixed reference is the wrong elbow position for targets far from
-  the READY target. The prior keeps the mechanism (null-space task, current-joint seeding, step clamp, home
-  and READY as seeds) and replaces the fixed reference by an elbow point per target.
+- The two modules and the motion guard (section 2.7) import nothing outside the bench and sit behind the
+  robot-agnostic interfaces (`IKSolver`, `robots/guard.py`). A motion library that wants the same solver
+  copies them with their tests (`tests/harness/kinematics/test_posture*.py`, `tests/robots/d1/test_guard.py`)
+  rather than importing the bench; the bench does not depend on any motion library.
+- Teleoperation IK gets natural postures from continuity: every tick starts at the current joints, a
+  null-space pull goes to one fixed READY posture, and a tick moves a joint by a bounded step. That works for
+  an operator whose hand is rarely jaws-down. A planner that asks for one far pose has no continuity to lean
+  on. The prior keeps the mechanism (null-space task, current-joint seeding, step bound, home and a working
+  posture as seeds) and adds a cost that selects among the solutions of a far target (section 2.4).
 
 #### 2.2 `robot.yaml`
 
 ```yaml
+guard: d1.guard                       # motion guard module (section 2.7); omit for none
 arms:
   right:
     joints: [...]
@@ -114,7 +118,9 @@ arms:
       shoulder: right_arm_joint2
       elbow: right_arm_joint4
       wrist: right_arm_joint7
-      seeds: [home, ready]            # named poses the solver starts from, after the current joints
+      seeds: [home]                   # named poses the solver starts from, after the current joints
+      ready_offset_deg: {right_arm_joint2: -10, right_arm_joint7: 60}   # working posture = home + offset
+      weights: [4, 1, 1, 1, 4, 0.3, 0.3]                             # per joint, pull and travel cost
       band:                           # optional; these are the defaults
         elbow_below_shoulder_m: 0.05
         tall_slope: 0.5
@@ -161,23 +167,47 @@ The report shows them per task. They never enter `success` or `credit`.
 
 #### 2.4 Layer 1: the IK
 
-`PostureSolver.solve_ik` keeps the signature of `IKSolver`:
+The prototype pulled the elbow toward a swivel circle point per target (EXP-A1). The implementation replaces
+that with a ready-anchored least-travel prior, because the swivel pull let the elbow sit at the lower edge of
+the lateral band where the upper arm passes through the torso, and let a joint turn through most of its range
+between two nearby targets. The algorithm, `PostureSolver` in `harness/kinematics/posture_ik.py`:
 
-- **Full solve** (a new target). The wrist point follows from the tool pose, so the elbow lies on a circle
-  about the line S to W. For each seed (current joints, then the declared seeds) and each swivel candidate in
-  `swivel_order_deg`: damped least squares on the tool pose with the elbow pulled toward the circle point at
-  that swivel in the null space of the tool task (pull clipped at 50 mm per iteration, 120 iterations), then
-  60 iterations without the pull so the tool pose converges exactly. The first converged solution inside the
-  band is returned. If there is none, the solver returns what `dls` returns for the same call and reports
-  `in_band: false`: a target the stock solver reaches is never lost.
-- **Continuation solve** (`restarts=0` or explicit seeds: the samples of a straight-line move, an `ee` step).
-  One descent from the seed, pulled toward the swivel of the arm's last full solve (30 iterations with the
-  pull, 40 without). If it does not converge, the stock continuation solve.
-- **Coupled limits** are projected after every iteration when the task opts in (section 2.6).
-- The band is an acceptance test on the result, not a constraint inside the solver, so the rule stays visible
-  and the solver stays the one under test in `tests/harness/kinematics/test_ik.py`.
-
-`IKResult` gains `posture: PostureMetrics | None` and `in_band: bool | None` (None for arms without a block).
+- **Working posture.** Per arm, `ready = home + ready_offset_deg` (`arms.<arm>.posture.ready_offset_deg` in
+  `robot.yaml`). For the D1: joint 2 -10 deg (the elbow out by about 46 mm) and joint 7 +60 deg on the right,
+  -60 deg on the left (the jaws pitched down), from the wrist-forward home pose. The home pose is the one
+  teleoperation uses, and its stick convention turns joint 7 the same way (right +, left -).
+- **Weights.** Per joint, `weights` (D1 `[4, 1, 1, 1, 4, 0.3, 0.3]`): joint 1 (shoulder yaw) and joint 5
+  (forearm roll) move least, the wrist most.
+- **Descent.** Damped least squares on the TCP pose with the null-space pull `pull_gain * w * (ready - q)`,
+  then iterations without the pull until the pose converges.
+- **Candidates.** One descent from each of: the current joints (continuity), the working posture, and the
+  named seeds. A candidate that turns a joint more than `branch_margin` (35 deg) further than the
+  current-joint candidate does is dropped: it is another branch of the arm, reached through a large swing.
+- **Continuation.** A continuation solve (`restarts=0` or explicit seeds: the samples of a straight move, an
+  `ee` step) is one descent from its seed, with the null-space reference moved at most `cont_ready_step`
+  (2 deg) per joint from the seed toward the working posture. Many small steps so drift back toward it, and
+  no single step leaves the arm's branch. With the full working posture as reference the descent of an `ee`
+  step converged on the other branch of joint 5 (a 63 deg turn in one step, refused; 4 of 5 `manip/sort`
+  seeds failed). Without an acceptable result the stock solver's answer is returned, refused when the guard
+  or the coupled limits refuse it.
+- **Refusal.** A candidate is rejected when it breaks a coupled limit (section 2.6) or when the robot's
+  motion guard refuses it (section 2.7).
+- **Selection.** Among the remaining candidates, the least
+  `cost = sum(w * (q - ready)^2) + 0.5 * sum(w * (q - q_now)^2)`: near the working posture, with little
+  travel from where the arm is.
+- **Orientation choice.** Where the API may choose among equivalent hand orientations (the jaws are alike, so
+  `wrist_deg` and `wrist_deg + 180` close on the same faces), every reachable one is a candidate: in order of
+  cost (in band first under `require`) in a task that uses the prior, in the given order otherwise. The move
+  follows the first that has a straight line from the current joints, and falls back to a joint-space move to
+  the first only when none has. Taking the first reachable one made joint 5 sweep 239 deg in one
+  `cube_to_tray` episode; taking it without the straight-line test sent `core/press_button` seed 14 through a
+  joint-space move into the wall, where the other jaw order presses in a straight line (the stock reference
+  of that seed passes 48.5 mm into the torso shell; with the prior the minimum body clearance is 40.3 mm).
+- **Swept check.** A straight move is checked by solving every 10 mm sample from the previous one: each sample
+  passes the guard and the coupled limits inside the solver, and no joint may move more than 0.35 rad
+  between two samples. On the command path the guard also checks the joint-space segment to every target
+  (section 2.7).
+- The band stays an acceptance test and a reported metric. `IKResult` carries `posture` and `in_band`.
 
 #### 2.5 Layers 2 and 3: approach and lift
 
@@ -209,6 +239,43 @@ The report shows them per task. They never enter `success` or `credit`.
 reads `ikR: wrist limit`, a chunk result carries the note). Without `posture` nothing changes, so published
 suites keep their behaviour; the report still shows `coupled_limit_share` so that the gap to the real robot is
 visible.
+
+#### 2.7 Motion guard
+
+The robot's controller refuses arm configurations in which a link comes within a margin of the body, the
+other arm or itself. The bench applies the same check, behind a robot-agnostic interface:
+
+- `robots/guard.py`: `Guard.check(q, arms) -> Clearance(ok, body, arm_arm, self_, violations)`; a robot
+  names its guard in `robot.yaml` (`guard: <module>`); a robot without one has none.
+- The D1 guard (`robots/d1/guard/`) is the firmware's: capsule links fitted to the meshes, rooted at the
+  torso, 5 mm margin to the body and the chest keep-out boxes, 45 mm between the two arms, self clearance
+  from joint 3 on, the hand envelope checked against the body. It is a port, with attribution, of the
+  robot controller's Apache-2.0 guard (Omakase Robotics); the bench depends on no other package for it. Its forward
+  kinematics agree with the bench's D1 model to 0.001 mm per link origin and its joint
+  limits are the URDF's (`tests/robots/d1/test_guard.py`). One check of both arms takes about 6 ms.
+- **In the IK**: a solution the guard refuses is rejected (section 2.4).
+- **On the command path**: in a task with `posture` other than `off`, or with the `tools` feature,
+  `Session.command_joints` checks the target and the straight joint-space path to it every 2 deg and drops
+  the arm's targets on a refusal, with the reason in the result, as the controller does.
+- **Measured everywhere**: every control tick of every episode is checked (re-evaluated once a joint has moved
+  0.002 rad); the episode records the minimum clearances and the refused ticks (`guard` in the episode row;
+  never scored). Published tasks only measure.
+- The published `core@1` reference for `cube_to_tray` drives the left arm's joint-3 link into the head shell:
+  3.2 mm on seed 0 and -5.7 mm (penetration) on seed 1, refused for 19 and 42 ticks. The same task with the
+  prior keeps 46.4 mm (seeds 0 and 1) and 21.9 mm (seed 2) with no refused tick.
+
+#### 2.8 The every-frame gate
+
+`harness/frame_gate.py` checks every recorded frame of an episode (`FrameCheck` as the recorder's `check`)
+and decides whether a video may be published:
+
+- the motion guard on the frame's configuration;
+- no arm joint beyond +-180 deg, no joint moving more than 30 deg between two frames, no joint sweeping more
+  than 180 deg over the episode;
+- with `posture=True`: the arms away from home inside the band; reported: elbow above the shoulder, lateral
+  elbow flare (m) and the flare angle, `atan2(lat, S_z - E_z)`: the upper arm's outward angle from hanging,
+  in the plane across the body (the angle from vertical alone also counts a forward reach as flare);
+- held tools: never in free flight (lifted, touching nothing), never touched by the robot off the pads.
 
 ### 3. Prototype: before and after on the published suites
 
@@ -480,7 +547,7 @@ that survives a reset drove the new episode's shaft to the old stop during the r
 simulation unstable. Process joints own their state per episode and are reset with the scene.
 
 What this does not yet show: the grasp (handle held by the pads under 0.3 N m and 15 N), picking the driver
-up and putting it back, and the monitor. Those are steps 6 to 8 of the brief with gates GT8 to GT10.
+up and putting it back, and the monitor. Those are steps 6 to 8 of section 10 with gates GT8 to GT10.
 
 #### 6.5 What the model can sense
 

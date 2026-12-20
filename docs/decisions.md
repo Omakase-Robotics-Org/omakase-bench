@@ -591,3 +591,27 @@ Verifier: judge tests on synthetic trajectories (each stage, a body grasp, a kno
 too short, too shallow or beside the cup, a pour before the lift, a drop, a server tipped over, a set-down
 tilted or in the air); the reference solution 10/10 on the official seeds 0–9 and 30/30 on 0–29; a stand-in
 model that sends the reference rows through the `ee` agent succeeds.
+
+## D27. Arm posture as an opt-in prior, and the robot's motion guard
+
+The published reference solutions reach with the elbow above the shoulder, turn joint 1 far from home and
+pass the D1's arms into its own body shell: the `core@1` `cube_to_tray` reference drives the left arm's
+joint-3 link into the head shell on two of its seeds. Two changes, both measured on every episode and never
+scored, enforced only in tasks that opt in, so every published suite keeps its hash, its API and its results:
+
+- **Posture prior** (`posture: off | prefer | require` in a task). `dls_posture` keeps the damped
+  least-squares descent and adds a null-space pull toward a working posture (home with the elbow slightly
+  out and the jaws pitched down), candidates seeded at the current joints, the working posture and named
+  poses, and selection by least weighted distance to the working posture plus travel. Continuation solves
+  (straight-move samples, `ee` steps) stay on the arm's branch. The band (elbow below the shoulder, bounded
+  swivel and flare) is a reported metric. Design, algorithm and measurements:
+  `docs/design/tool_use_posture.md` section 2.
+- **Motion guard** (`guard:` in `robot.yaml`, `robots/guard.py`). The D1's guard is a port of the one its
+  controller enforces, with its own URDF and tests; it is checked on every tick of every episode, and in
+  posture tasks the IK rejects refused solutions and the joint command path drops refused targets.
+
+Verifier: with `dls_posture` in place of `dls` and tasks unchanged, the scripted references pass 98 of 98
+episodes of `core@1`, `manip@1`, `grip@1`, `team@1`, `drafts@0` and `games@1`, with 1.21 times the wall time;
+`core/press_button` is in band in 97.8 % of samples; with the stock solver every published episode has the
+same joint travel and result as before (90 episodes compared). The guard's forward kinematics match the
+bench model to 0.001 mm per link origin.
