@@ -160,3 +160,71 @@ def test_the_ready_posture_is_home_with_the_elbow_out_and_the_jaws_down():
         assert math.degrees(ready[f"{arm}_arm_joint2"] - home[f"{arm}_arm_joint2"]) == pytest.approx(-10.0)
         assert math.degrees(ready[f"{arm}_arm_joint7"] - home[f"{arm}_arm_joint7"]) == pytest.approx(60.0 * sign)
         assert robot.motion_guard().check({**full, **ready}).ok
+
+
+# --- clearance ---------------------------------------------------------------------------------------------------
+def _near_the_body(kin, solver, arm, n, lo_m=0.008, hi_m=0.024):
+    """``n`` postures of ``arm`` the guard accepts with a clearance in ``[lo_m, hi_m]``, the rest at the default."""
+    rng = np.random.default_rng(5)
+    q0 = kin.spec.default_joint_positions()
+    joints = kin.spec.arms[arm].joints
+    lo = np.array([kin._range[j][0] for j in joints])
+    hi = np.array([kin._range[j][1] for j in joints])
+    out = []
+    for _ in range(50000):
+        q = np.clip(np.array(kin.spec.arms[arm].home) + rng.normal(0.0, 0.6, 7), lo, hi)
+        if not solver.refusal(arm, q, q0) and lo_m <= solver.clearance(arm, q, q0) <= hi_m:
+            out.append(q)
+            if len(out) == n:
+                return out
+    raise AssertionError("too few postures near the body")
+
+
+def test_the_clearance_mode_is_hard_by_default_and_validated():
+    kin = Kinematics(load_robot("d1"))
+    assert ik_solver("dls_posture", kin).clearance_mode == "hard"
+    from omakase_bench.harness.kinematics.posture_ik import PostureSolver
+    with pytest.raises(ValueError, match="clearance_mode"):
+        PostureSolver(kin, clearance_mode="nope")
+
+
+def test_hard_selection_takes_the_least_cost_candidate_with_enough_clearance_else_the_clearest():
+    from omakase_bench.harness.kinematics.posture_ik import PostureSolver
+    kin = Kinematics(load_robot("d1"))
+    s = PostureSolver(kin)
+    cheap, mid, far = np.zeros(7), np.ones(7), np.full(7, 2.0)
+    cands = [(1.0, cheap, 0.0, 0.0), (2.0, mid, 0.0, 0.0), (3.0, far, 0.0, 0.0)]
+    for table, want in (({0.0: 0.010, 1.0: 0.030, 2.0: 0.050}, mid), ({0.0: 0.010, 1.0: 0.015, 2.0: 0.012}, mid)):
+        s.clearance = lambda arm, q, cur, t=table: t[float(q[0])]
+        assert s._pick("right", cands, {})[0] is want
+    s.clearance_mode = "off"
+    assert s._pick("right", cands, {})[0] is cheap
+    s.clearance_mode = "soft"
+    s.clearance = lambda arm, q, cur: 0.005 if q[0] == 0.0 else 0.040
+    assert s._pick("right", cands, {})[0] is mid
+
+
+def test_continuation_steps_near_the_body_keep_the_hand_and_never_end_closer_than_without_the_term():
+    from omakase_bench.harness.kinematics.posture_ik import PostureSolver
+    kin = Kinematics(load_robot("d1"))
+    on, off = PostureSolver(kin), PostureSolver(kin, clearance_mode="off")
+    arm = "left"
+    q0 = kin.spec.default_joint_positions()
+    joints = kin.spec.arms[arm].joints
+    gained = []
+    for q in _near_the_body(kin, on, arm, 12):
+        start = {**q0, **dict(zip(joints, q))}
+        kin.set_q(start)
+        p, r = kin.tcp_pose(arm)
+        a = on.solve_ik(arm, p, r, start, restarts=0)
+        b = off.solve_ik(arm, p, r, start, restarts=0)
+        assert a.ok is b.ok
+        if not a.ok:
+            continue
+        kin.set_q({**start, **dict(zip(joints, a.q))})
+        assert np.linalg.norm(kin.tcp_pose(arm)[0] - p) < 0.004
+        assert np.max(np.abs(np.array(a.q) - q)) < math.radians(5.0)
+        ca, cb = on.clearance(arm, a.q, start), on.clearance(arm, b.q, start)
+        assert ca >= cb - 1e-9
+        gained.append(ca - cb)
+    assert max(gained) > 0.001

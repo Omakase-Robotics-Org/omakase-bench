@@ -21,6 +21,7 @@ from .posture import (ArmGeometry, PostureBand, PostureMetrics, coupled_excess_d
 if TYPE_CHECKING:
     from .model import Kinematics
 
+CLEARANCE_MODES = ("off", "soft", "hard")
 #: random wrist configurations sampled to find the largest wrist bend, before a local refinement
 _BEND_SAMPLES = 3000
 
@@ -179,8 +180,10 @@ class PostureSolver:
     A full solve (a new target) descends from the current joints, the working posture and the arm's seed
     poses; among the converged results the robot's motion guard accepts (and, with ``coupled`` set, inside the
     coupled joint limits) it returns the one with the least weighted distance from the working posture plus
-    travel from the current joints (``posture.weights``). A continuation solve (``restarts=0`` or explicit
-    ``seeds``) is one shorter descent from its seed. Without an acceptable result it returns what ``dls``
+    travel from the current joints (``posture.weights``), among those the guard leaves ``clearance_hard`` of
+    room (``clearance_mode``). A continuation solve (``restarts=0`` or explicit ``seeds``) is one shorter
+    descent from its seed; near the body it also tries a start moved away from it within the null space of the
+    tool task. Without an acceptable result it returns what ``dls``
     returns, refused when the guard or the coupled limits refuse it. The posture band is measured on every
     result and reported, never required. Arms without a posture block get ``dls`` unchanged.
     """
@@ -193,8 +196,27 @@ class PostureSolver:
     cont_ready_step = math.radians(2.0)
     #: a candidate may swing a joint at most this much further (rad) than the solution from the current joints
     branch_margin = math.radians(35.0)
+    #: how guard clearance enters the solve (``CLEARANCE_MODES``): ``"off"``; ``"soft"``, a cost on clearance
+    #: below ``clearance_soft``; ``"hard"``, candidates below ``clearance_hard`` lose to any above it, and
+    #: without one the largest clearance wins
+    clearance_mode = "hard"
+    #: clearance below which the soft cost and the continuation push act (m)
+    clearance_soft = 0.030
+    #: weight of the soft cost at zero clearance, in units of the posture cost
+    clearance_weight = 10.0
+    #: least clearance the hard selection asks for (m): a guard body margin of 5 mm plus 20 mm
+    clearance_hard = 0.025
+    #: largest per-joint move of a continuation's start along the clearance direction (rad); the push of one
+    #: continuation step, so at most a joint's speed over one path sample
+    clearance_step = math.radians(2.0)
+    #: finite-difference step of the clearance gradient (rad)
+    clearance_fd = 1e-3
 
-    def __init__(self, kin: "Kinematics", coupled: bool = False):
+    def __init__(self, kin: "Kinematics", coupled: bool = False, clearance_mode: str | None = None):
+        if clearance_mode is not None:
+            if clearance_mode not in CLEARANCE_MODES:
+                raise ValueError(f"clearance_mode must be one of {CLEARANCE_MODES}, got {clearance_mode!r}")
+            self.clearance_mode = clearance_mode
         self.kin = kin
         self.base = DlsSolver(kin)
         self.frames = PostureFrames(kin)
@@ -239,6 +261,111 @@ class PostureSolver:
                 self.stats["guard_refused"] += 1
                 return f"motion guard: {c.violations[0]}"
         return ""
+
+    def clearance(self, arm: str, q: Sequence[float], q_current: Mapping[str, float]) -> float:
+        """The motion guard's smallest clearance (m) of the arm at ``q``, the other joints at ``q_current``: body
+        and chest, arm-arm and hand-arm, each as the raw distance; ``inf`` without a guard."""
+        if self.guard is None:
+            return math.inf
+        joints = self.kin.spec.arms[arm].joints
+        c = self.guard.check({**q_current, **dict(zip(joints, (float(v) for v in q)))})
+        return float(min(c.body, c.arm_arm))
+
+    def clearance_cost(self, c: float) -> float:
+        """The soft clearance cost of clearance ``c`` (m): zero at ``clearance_soft`` and above,
+        ``clearance_weight`` at zero."""
+        short = max(0.0, self.clearance_soft - float(c)) / self.clearance_soft
+        return self.clearance_weight * short * short
+
+    def clearance_direction(self, arm: str, q: np.ndarray, q_current: Mapping[str, float], hi: np.ndarray):
+        """``(clearance, d)``: ``d`` the forward-difference gradient of the clearance at ``q`` projected on the
+        null space of the TCP Jacobian (the motions that keep the hand where it is), scaled to a largest
+        component of 1 (zero when the clearance does not change that way, and not computed at ``clearance_soft``
+        or more)."""
+        h = self.clearance_fd
+        c0 = self.clearance(arm, q, q_current)
+        if c0 >= self.clearance_soft:
+            return c0, np.zeros(len(q))
+        g = np.zeros(len(q))
+        for i in range(len(q)):
+            dq = h if q[i] + h <= hi[i] else -h
+            qi = q.copy()
+            qi[i] += dq
+            g[i] = (self.clearance(arm, qi, q_current) - c0) / dq
+        kin = self.kin
+        spec_arm = kin.spec.arms[arm]
+        kin.set_q({**q_current, **dict(zip(spec_arm.joints, (float(v) for v in q)))})
+        mujoco.mj_kinematics(kin.model, kin.data)
+        mujoco.mj_comPos(kin.model, kin.data)
+        jacp = np.zeros((3, kin.model.nv))
+        jacr = np.zeros((3, kin.model.nv))
+        mujoco.mj_jacSite(kin.model, kin.data, jacp, jacr, kin.model.site(f"{spec_arm.end_effector}_tcp").id)
+        dofs = [kin._dofadr[j] for j in spec_arm.joints]
+        jm = np.vstack([jacp[:, dofs], jacr[:, dofs]])
+        g = g - np.linalg.pinv(jm) @ (jm @ g)
+        kin.set_q(q_current)
+        m = float(np.max(np.abs(g)))
+        return c0, (g / m if m > 0 and math.isfinite(m) else np.zeros(len(q)))
+
+    def _active(self) -> bool:
+        return self.clearance_mode != "off" and self.guard is not None
+
+    def _pick(self, arm: str, cands: list, q_current: Mapping[str, float]):
+        """The full-solve winner among ``(cost, q, pe, ae)``: the least cost; with clearance, ``"soft"`` adds the
+        clearance cost and ``"hard"`` prefers candidates at ``clearance_hard`` or more (the largest clearance
+        when none is). Ties keep the candidate order."""
+        if not self._active():
+            key = [c for c, *_ in cands]
+        else:
+            cl = [self.clearance(arm, q, q_current) for _, q, _, _ in cands]
+            if self.clearance_mode == "soft":
+                key = [c + self.clearance_cost(x) for (c, *_), x in zip(cands, cl)]
+            elif any(x >= self.clearance_hard for x in cl):
+                key = [c if x >= self.clearance_hard else math.inf for (c, *_), x in zip(cands, cl)]
+            else:
+                key = [-x for x in cl]
+        i = min(range(len(cands)), key=lambda k: key[k])
+        return cands[i][1:]
+
+    def _continue(self, arm, target, rotation, seed, ref, pos_tol, ang_tol, q_current):
+        """One continuation step from ``seed``, as ``(q, pe, ae)`` or None. Its null-space reference is the seed
+        moved at most ``cont_ready_step`` per joint toward the working posture, so that many small steps drift
+        back toward it instead of away. With clearance below ``clearance_soft`` at the seed, the descent starts
+        from the seed moved along the clearance direction (``clearance_direction``) by up to ``clearance_step``
+        per joint, with that point as its reference: in proportion to the shortfall (``"soft"``), or as a second
+        candidate tried when the first ends below ``clearance_hard`` (``"hard"``, the larger clearance kept when
+        neither reaches it)."""
+        kin = self.kin
+        near = seed + np.clip(ref - seed, -self.cont_ready_step, self.cont_ready_step)
+        starts = [(seed, near)]
+        if self._active():
+            joints = kin.spec.arms[arm].joints
+            hi = np.array([kin._range[j][1] for j in joints])
+            c0, d = self.clearance_direction(arm, np.asarray(seed, float), q_current, hi)
+            if c0 < self.clearance_soft and np.any(d):
+                push = self.clearance_step * d
+                if self.clearance_mode == "soft":
+                    push = push * min(1.0, (self.clearance_soft - c0) / self.clearance_soft)
+                    starts = [(seed + push, seed + push)]
+                else:
+                    starts.append((seed + push, seed + push))
+        found = []
+        for start, r in starts:
+            kin.set_q(q_current)
+            q, pe, ae, ok = self._descend(arm, target, rotation, start, r, pos_tol, ang_tol,
+                                          self.cont_pull_iters, self.cont_polish_iters)
+            kin.set_q(q_current)
+            if not ok or self.refusal(arm, q, q_current):
+                continue
+            if len(starts) == 1:
+                return q, pe, ae
+            c = self.clearance(arm, q, q_current)
+            if c >= self.clearance_hard:
+                return q, pe, ae
+            found.append((c, q, pe, ae))
+        if not found:
+            return None
+        return max(found, key=lambda f: f[0])[1:]
 
     def _annotate(self, arm: str, res: IKResult, q_current: Mapping[str, float]) -> IKResult:
         """``res`` with its posture metrics and band verdict, refused when the guard or the limits refuse it."""
@@ -323,20 +450,17 @@ class PostureSolver:
         if seeds is not None or restarts == 0:
             self.stats["continuation"] += 1
             seed = np.asarray(seeds[0], float) if seeds is not None else now
-            # a continuation step (a sample of a straight move, an end-effector row) stays on the arm's branch:
-            # its null-space reference is the seed moved at most ``cont_ready_step`` per joint toward the
-            # working posture, so that many small steps drift back toward it instead of away
-            near = seed + np.clip(ref - seed, -self.cont_ready_step, self.cont_ready_step)
-            q, pe, ae, ok = self._descend(arm, target, rotation, seed, near, pos_tol, ang_tol,
-                                          self.cont_pull_iters, self.cont_polish_iters)
-            kin.set_q(q_current)
-            if ok and not self.refusal(arm, q, q_current):
+            # a continuation step (a sample of a straight move, an end-effector row) stays on the arm's branch
+            found = self._continue(arm, target, rotation, seed, ref, pos_tol, ang_tol, q_current)
+            if found is not None:
+                q, pe, ae = found
                 return self._annotate(arm, IKResult(True, tuple(float(v) for v in q), pe, ae), q_current)
             return self._annotate(arm, self._stock(arm, position, rotation, q_current, base), q_current)
         self.stats["full"] += 1
         named = [np.array([kin.spec.pose(p)[j] for j in joints]) if p != "home" else np.array(kin.spec.arms[arm].home)
                  for p in self.frames.arms[arm].seeds]
-        best, reach = None, None
+        best: list = []
+        reach = None
         for k, seed in enumerate((now, ref, *named)):
             kin.set_q(q_current)
             q, pe, ae, ok = self._descend(arm, target, rotation, seed, ref, pos_tol, ang_tol,
@@ -350,12 +474,10 @@ class PostureSolver:
             elif reach is not None and jump > reach + self.branch_margin:
                 # the solution from the current joints holds: no other branch that swings a joint further
                 continue
-            c = self.cost(arm, q, now)
-            if best is None or c < best[0]:
-                best = (c, q, pe, ae)
-        if best is not None:
+            best.append((self.cost(arm, q, now), q, pe, ae))
+        if best:
             self.stats["accepted"] += 1
-            _, q, pe, ae = best
+            q, pe, ae = self._pick(arm, best, q_current)
             return self._annotate(arm, IKResult(True, tuple(float(v) for v in q), pe, ae), q_current)
         self.stats["fallback"] += 1
         return self._annotate(arm, self._stock(arm, position, rotation, q_current, base), q_current)
