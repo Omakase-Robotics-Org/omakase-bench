@@ -441,10 +441,15 @@ def transfer(world: World, session: RobotSession, pose: str | None, lift: float 
             q = session.backend.joint_positions()
             now, end = np.array([q[j] for j in a.joints]), np.array([targets[j] for j in a.joints])
             staged = [i for i, j in enumerate(a.joints) if j in a.leave_home_first]
-            path = [now, end]
+            # named poses and vias keep the posture solver's excursion cap, as the solver's answers do
+            keep = getattr(api.ik, "clip_to_cap", None)
             arm_name = next(n for n, x in spec.arms.items() if x is a)
+            if keep is not None:
+                end = keep(arm_name, end)
+            path = [now, end]
             if via and arm_name in via:
-                path = [now, np.asarray(via[arm_name], float), end]
+                v = np.asarray(via[arm_name], float)
+                path = [now, keep(arm_name, v) if keep is not None else v, end]
             elif staged and (at_start or to_start):
                 # leaving the start pose: staged joints first; returning to it: staged joints last
                 mid = end.copy() if to_start else now.copy()
@@ -473,8 +478,8 @@ def _ee_start_joints(session: RobotSession) -> dict[str, tuple[float, ...]]:
     ctl = EEController(session)
     q = session.backend.joint_positions()
     out = {}
-    for arm, (x, y, z, *yaw) in start.items():
-        res = solve_near(session.api.ik, ctl.kin, arm, (x, y, z), ctl._rotation(arm, yaw[0] if yaw else 0.0), q)
+    for arm, (x, y, z, *turn) in start.items():
+        res = solve_near(session.api.ik, ctl.kin, arm, (x, y, z), ctl._rotation(arm, *(turn or (0.0,))), q)
         if res.ok:
             out[arm] = res.q
     return out

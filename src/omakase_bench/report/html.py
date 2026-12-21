@@ -116,13 +116,16 @@ def write_report(out_dir: Path, results: dict[str, Any]) -> Path:
 
 
 def render_leaderboard(runs: Iterable[dict[str, Any]], *, title: str = "omakase-bench leaderboard") -> str:
-    """One row per (subject, backend, suite hash, time mode); each run's episodes pooled per row."""
+    """One row per (subject, backend, suite hash or task versions, time mode); each run's episodes pooled per row."""
     from ..core.stats import wilson
     rows: dict[tuple, dict[str, Any]] = {}
     for r in runs:
         p = r["provenance"]
         suite = p.get("suite") or {}
-        key_suite = f"{suite.get('id')}@{suite.get('version')}" if suite else "+".join(sorted(p["tasks"]))
+        key_suite = f"{suite.get('id')}@{suite.get('version')}" if suite else "+".join(
+            f"{t} {v}" for t, v in sorted(p["tasks"].items()))
+        # tasks of a suite run that are not the suite's own copies score apart from the suite
+        key_suite += "".join(f" + {t} {v}" for t, v in sorted((suite.get("other_versions") or {}).items()))
         for e in r["episodes"]:
             key = (e["subject"], p["backend"]["name"], key_suite, (suite.get("content_hash") or "")[:12], p["time_mode"])
             row = rows.setdefault(key, {"n": 0, "k": 0, "usd": 0.0, "tasks": {}, "official": bool(suite.get("official"))})

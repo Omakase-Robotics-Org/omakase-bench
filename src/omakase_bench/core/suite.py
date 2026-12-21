@@ -35,6 +35,16 @@ def published_hashes(root: Path | None = None) -> Mapping[str, str]:
     return dict(_frozen(root).get("hashes") or {})
 
 
+def default_version(name: str, root: Path | None = None) -> str | None:
+    """The version of suite ``name`` that a reference without one names: ``defaults`` in ``frozen.yaml``, else
+    the first version there is; None for an unknown suite."""
+    stated = (_frozen(root).get("defaults") or {}).get(name)
+    if stated is not None:
+        return str(stated)
+    versions = [_suite_version(d.parent) for d in ((root or SUITES_DIR) / name).glob("v*/suite.yaml")]
+    return str(min(versions)) if versions else None
+
+
 @dataclass(frozen=True)
 class Suite:
     id: str
@@ -119,11 +129,11 @@ def list_suites() -> list[Path]:
 
 
 def load_suite(ref: str) -> Suite:
-    """``core@1`` or a directory containing ``suite.yaml``."""
+    """``core@1``, ``core`` (the suite's default version) or a directory containing ``suite.yaml``."""
     d = Path(ref)
     if not (d / "suite.yaml").exists():
         name, _, version = ref.partition("@")
-        d = SUITES_DIR / name / f"v{version or '1'}"
+        d = SUITES_DIR / name / f"v{version or default_version(name) or '1'}"
     meta = yaml.safe_load((d / "suite.yaml").read_text())
     tasks = tuple(load_task(d / f"{t}.yaml" if (d / f"{t}.yaml").exists() else _definition(t)) for t in meta["tasks"])
     return Suite(meta["id"], str(meta["version"]), tasks, tuple(meta["seeds"]), suite_hash(d), d)
@@ -136,15 +146,25 @@ def task_files() -> list[Path]:
 
 
 def find_task(ref: str) -> Task:
-    """A YAML path, or a task id such as ``core/press_button``: the copy in the newest suite version that
-    holds one, else the ``task.yaml`` of the task's package."""
+    """A YAML path, or a task id such as ``core/press_button``: the copy in the default version of
+    the suite that holds one (:func:`default_version`), else the ``task.yaml`` of the task's package.
+    ``core@2/press_button`` is the copy in ``core@2``; a version is used only when it is the default or named."""
     p = Path(ref)
     if p.suffix in (".yaml", ".yml") and p.exists():
         return load_task(p)
-    found = [f for f in task_files() if yaml.safe_load(f.read_text()).get("id") == ref or (f.stem == ref and f.name != "task.yaml")]
+    suite, _, name = ref.partition("/")
+    if "@" in suite:
+        copy = SUITES_DIR / suite.replace("@", "/v") / f"{name}.yaml"
+        if not name or not copy.is_file():
+            raise KeyError(f"no task {ref!r}")
+        return load_task(copy)
+    default = {name: default_version(name) for name in {d.parent.name for d in list_suites()}}
+    found = [f for f in task_files() if not f.is_relative_to(SUITES_DIR) or f.parent.name == f"v{default[f.parent.parent.name]}"]
+    found = [f for f in found if yaml.safe_load(f.read_text()).get("id") == ref or (f.stem == ref and f.is_relative_to(SUITES_DIR))]
     if not found:
         raise KeyError(f"no task {ref!r}")
-    return load_task(max(found, key=lambda f: (_suite_version(f.parent), str(f))))
+    # the suite the id is named after comes before another suite that lists the same task
+    return load_task(max(found, key=lambda f: (f.parent.parent.name == suite, _suite_version(f.parent), str(f))))
 
 
 def _suite_version(directory: Path) -> int:
@@ -154,7 +174,7 @@ def _suite_version(directory: Path) -> int:
 
 def freeze(ref: str, task_ids: list[str], seeds: list[int], description: str = "", root: Path | None = None) -> Suite:
     """Publish a suite: write ``<root>/<id>/v<N>/`` with ``suite.yaml`` and a copy of each task's YAML as it
-    is now, and record the suite's hash in ``frozen.yaml``. An existing version is never overwritten."""
+    is now, and record the suite's hash in ``frozen.yaml``. A task is an id or the path of its YAML. An existing version is never overwritten."""
     root = root or SUITES_DIR
     name, _, version = ref.partition("@")
     if not name or not version.isdigit():
@@ -163,7 +183,9 @@ def freeze(ref: str, task_ids: list[str], seeds: list[int], description: str = "
     if d.exists():
         raise FileExistsError(f"{d} exists: a published suite does not change; publish {name}@{int(version) + 1}")
     sources = {t: find_task(t).source for t in task_ids}
-    stems = {t: t.split("/")[-1] for t in task_ids}
+    # a package names its definition task.yaml, which says nothing about the task: its copy is named after the id
+    stems = {t: Path(t).stem if t.endswith((".yaml", ".yml")) and Path(t).stem != "task"
+             else load_task(source).id.split("/")[-1] for t, source in sources.items()}
     if len(set(stems.values())) != len(stems):
         raise ValueError(f"task names {sorted(stems.values())} are not distinct")
     d.mkdir(parents=True)

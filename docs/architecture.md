@@ -91,8 +91,9 @@ src/omakase_bench/
     games/
       chess/              rules, layout, scene, referee, player, tour, resume, cpl, video, cli
   suites/
-    frozen.yaml           published suites: their hashes
+    frozen.yaml           published suites: default versions and hashes
     core/v1  manip/v1  grip/v1  team/v1  games/v1  drafts/v0
+    core/v2  manip/v2  grip/v2  team/v2            elbows below the shoulders (docs/decisions.md, D28)
 tools/
   check_assets.py         repository check, not part of the package
 tests/                    mirrors src: core/ harness/ robots/ backends/ models/ sandbox/
@@ -168,7 +169,7 @@ runs through `harness/team_session.py` with one subject per robot and a referee;
 A task is developed in its package (`task.yaml`). Publishing a suite copies the YAML of each of its tasks
 into `suites/<id>/v<N>/`; that copy is what the suite hash covers and it never changes afterwards. The
 published tasks exist as those copies only; their packages hold the code. `find_task(id)` looks in the suite directories
-(newest version first) and then in the task packages.
+(their default versions only, below) and then in the task packages; `find_task("core@2/cube_to_tray")` names a version.
 
 ### Chess as one task among many
 
@@ -430,5 +431,9 @@ a test and `omakase-bench list suites` fail when a published suite no longer has
 copy of each task's YAML and appends the `frozen.yaml` entry. An existing version is never overwritten; a
 changed task is a new suite version.
 
-Published: `core@1`, `manip@1`, `grip@1`, `team@1`, `games@1` and `drafts@0` (tasks still being developed).
+A reference without a version (`core`, `core/cube_to_tray`) names the suite's default version: the `defaults`
+block of `suites/frozen.yaml`, or the first published version for a suite it does not list. Publishing a new
+version does not change what a bare reference runs.
+
+Published: `core@1`, `manip@1`, `grip@1`, `team@1`, `games@1`, `core@2`, `manip@2`, `grip@2`, `team@2` and `drafts@0` (tasks still being developed).
 A task under development lives in its package (`task.yaml`) and runs by id; publishing copies it.

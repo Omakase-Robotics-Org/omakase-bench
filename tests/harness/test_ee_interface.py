@@ -46,7 +46,7 @@ def test_step_goal_is_limited():
 
 @pytest.fixture()
 def chess():
-    task = find_task("manip/chess_move")
+    task = find_task("manip@1/chess_move")
     robot = load_robot(task.robot)
     ep = task.resolve(0)
     backend = MujocoBackend()
@@ -153,7 +153,7 @@ def test_ee_agent_end_to_end_with_lookups(tmp_path):
     model = _Model()
     agent = EEAgent(model, "fake/model")
     model.agent = agent
-    ep = _run(tmp_path, [agent], "manip/chess_move")["episodes"][0]
+    ep = _run(tmp_path, [agent], "manip@1/chess_move")["episodes"][0]
     assert ep["success"] and ep["exit_reason"] == "success", ep["evidence"]
     first, second = model.requests[0], model.requests[1]
     text = "".join(p.text for p in first.messages[0].parts if hasattr(p, "text"))
@@ -172,9 +172,9 @@ def test_ee_agent_end_to_end_with_lookups(tmp_path):
 
 
 def test_ee_agent_stops_on_unusable_replies_and_idle_fails(tmp_path):
-    ep = _run(tmp_path, [EEAgent(_Model("I cannot help."), "fake/model")], "manip/chess_move")["episodes"][0]
+    ep = _run(tmp_path, [EEAgent(_Model("I cannot help."), "fake/model")], "manip@1/chess_move")["episodes"][0]
     assert not ep["success"] and ep["exit_reason"] == "parse_failures"
-    ep = _run(tmp_path / "idle", [EEAgent(_Model("a: L hold | R hold"), "fake/model")], "manip/stack")["episodes"][0]
+    ep = _run(tmp_path / "idle", [EEAgent(_Model("a: L hold | R hold"), "fake/model")], "manip@1/stack")["episodes"][0]
     assert not ep["success"] and ep["exit_reason"] == "horizon"
 
 
@@ -197,7 +197,7 @@ def test_off_pad_contact_fails_the_grasp_rule(chess):
 
 
 def test_suites_offer_the_interfaces_their_tasks_are_written_for():
-    assert find_task("core/cube_to_tray").interfaces == frozenset({"tools", "code", "chunks", "scripted"})
+    assert find_task("core@1/cube_to_tray").interfaces == frozenset({"tools", "code", "chunks", "scripted"})
     manip = load_suite("manip@1")
     assert {t.id for t in manip.tasks} == set(TASKS) and all(t.interfaces == {"ee", "scripted"} for t in manip.tasks)
     with pytest.raises(ValueError):
@@ -239,7 +239,7 @@ def test_without_ee_transcript_a_model_call_is_logged_as_before(chess):
     from omakase_bench.subjects.ee_agent import EEConfig
     session, c, cfg = chess
     assert EEConfig.from_task(session.task.raw, session.robot).transcript is False
-    assert EEConfig.from_task(find_task("games/chess").raw, session.robot).transcript is True
+    assert EEConfig.from_task(find_task("games@1/chess").raw, session.robot).transcript is True
     session.after_model_call(input_tokens=1, output_tokens=1, seconds=0.0, text="a: L hold")
     assert set(session.trace[-1]) == {"kind", "sim_time", "wall", "stop", "input_tokens", "output_tokens", "usd",
                                       "seconds", "text"}

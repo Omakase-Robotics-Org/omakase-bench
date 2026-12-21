@@ -1,0 +1,8 @@
+id: grip
+version: 2
+description: 'Tasks that narrow the end effectors'' range with a task-level gripper
+  block, done with the elbows below the shoulders (posture: prefer). Same goal and
+  success check as grip@1. Changed for the posture: the grid stands 0.25 m off the
+  centre line with room for fingers that lean along x (52 mm pitch, 63-66 mm across).'
+tasks: [packed_grid_pick]
+seeds: [0, 1, 2, 3, 4]

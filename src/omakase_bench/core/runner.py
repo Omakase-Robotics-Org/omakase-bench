@@ -131,6 +131,10 @@ def run(subjects: Sequence[Any], tasks: Sequence[Task], seeds: Sequence[int], cf
         progress: Callable[[str], None] = print, teams: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Every subject on every task and seed. ``teams`` (task id -> team subject) drives a
     multi-robot task instead of ``subjects``, which otherwise drive every robot of it."""
+    twice = sorted({t.id for t in tasks if sum(u.id == t.id for u in tasks) > 1})
+    if twice:
+        raise ValueError(f"{', '.join(twice)}: named more than once; run each version on its own, their scores are "
+                         "not comparable")
     teams = dict(teams or {})
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
     backend = make_backend(cfg.backend, **cfg.backend_options)

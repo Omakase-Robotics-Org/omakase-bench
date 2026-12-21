@@ -68,7 +68,7 @@ def test_episode_starts_in_the_scene_pose(tmp_path, named, pose):
 def test_staged_start_leaves_home_without_touching_the_board():
     """chess_move seed 1: a pawn stands under the open left jaw at home. One joint-space move to the
     start pose takes the TCP about 9 cm below its home height; the staged move does not go below it."""
-    task = find_task("manip/chess_move")
+    task = find_task("manip@1/chess_move")
     ep = task.resolve(1)
     robot = robot_for(task, ep.scene)
     backend = MujocoBackend()

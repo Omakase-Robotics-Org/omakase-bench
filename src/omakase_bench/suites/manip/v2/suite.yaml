@@ -1,0 +1,10 @@
+id: manip
+version: 2
+description: 'Tabletop manipulation with several named objects, for the end-effector
+  interface, done with the elbows below the shoulders (posture: prefer). Same goals
+  and success checks as manip@1. Changed for the posture: a higher torso and tilted
+  start poses; blocks to stack at least 0.17 m off the centre line; each arm takes
+  the chess files on its own side; the clutter row turned 45 deg, because the wrist
+  has no quarter turn left; hands of chess_move and sort open to 64 mm.'
+tasks: [chess_move, stack, sort, clutter_pick]
+seeds: [0, 1, 2, 3, 4]

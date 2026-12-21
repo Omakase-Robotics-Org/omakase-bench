@@ -174,7 +174,7 @@ def cmd_run(args) -> int:
         print(f"loaded {', '.join(names)} from env file(s)")
     suite = load_suite(args.suite) if args.suite else None
     if args.task:
-        # with a suite, an id names the suite's own version of the task, not the newest one
+        # with a suite, an id names the suite's own version of the task, not the default one
         own = {t.id: t for t in suite.tasks} if suite else {}
         tasks = [own.get(t) or find_task(t) for t in args.task.split(",")]
     elif suite:
@@ -266,6 +266,7 @@ def cmd_leaderboard(args) -> int:
 
 def cmd_compare(args) -> int:
     from .core.results import load_results
+    from .core.suite import find_task
     from .core.stats import mcnemar_exact
     from .report.html import render_leaderboard
     from .report.video import compose_comparison, read_video
@@ -273,6 +274,11 @@ def cmd_compare(args) -> int:
     episodes = [(r, e) for r in runs for e in r["episodes"]]
     tasks = sorted({e["task"] for _, e in episodes})
     task = args.task or tasks[0]
+    if task not in tasks:
+        task = find_task(task).id       # core@2/cube_to_tray or a YAML path; results hold the id
+    versions = sorted({str(e.get("task_version", "")) for _, e in episodes if e["task"] == task})
+    if len(versions) > 1:
+        raise SystemExit(f"{task}: the runs hold versions {', '.join(versions)}, whose scores are not comparable")
     subjects = list(dict.fromkeys(e["subject"] for _, e in episodes if e["task"] == task))
     if args.subjects:
         subjects = [s for s in args.subjects.split(",") if s in subjects]
@@ -361,8 +367,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interface", help="tools | code | chunks | ee | scripted (comma list allowed)")
     p.add_argument("--code-mode", default="one-shot", choices=["one-shot", "iterative"])
     p.add_argument("--program-timeout", type=float, default=120.0)
-    p.add_argument("--task", help="comma list of task ids or YAML paths")
-    p.add_argument("--suite", help="suite reference, e.g. core@1")
+    p.add_argument("--task", help="comma list of task ids (core/cube_to_tray: the suite's default version, core@2/cube_to_tray: that one) or YAML paths")
+    p.add_argument("--suite", help="suite reference, e.g. core@1; without a version its default version")
     p.add_argument("--robot", help="run the single-robot tasks on this robot (a name under robots/ or a directory "
                                    "with robot.yaml) instead of the one each task names")
     p.add_argument("--seeds", help="e.g. 0-19 or 0,3,5 (default: the suite's frozen seeds)")
@@ -427,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     ssub = p.add_subparsers(dest="suite_cmd", required=True)
     p = ssub.add_parser("freeze", help="write suites/<id>/v<N>/ with a copy of each task's YAML and record its hash")
     p.add_argument("suite", help="<id>@<version>, e.g. starter@1; an existing version is never overwritten")
-    p.add_argument("--tasks", required=True, help="comma list of task ids")
+    p.add_argument("--tasks", required=True, help="comma list of task ids or task YAML paths")
     p.add_argument("--seeds", required=True, help="e.g. 0-19 or 0,3,5")
     p.add_argument("--description", default="")
     p.set_defaults(fn=cmd_suite_freeze)

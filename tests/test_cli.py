@@ -114,3 +114,41 @@ def test_an_interrupted_run_keeps_the_episodes_that_finished(tmp_path):
     results = json.loads((tmp_path / "results.json").read_text())
     assert results["stopped"] == "interrupted:KeyboardInterrupt" and [e["seed"] for e in results["episodes"]] == [0]
     assert (tmp_path / "report.html").exists()
+
+
+def _touch(out, *selection):
+    assert main(["run", *selection, "--model", "scripted/oracle", "--no-video", "--episodes", "1", "--out", str(out)]) == 0
+    return json.loads((out / "results.json").read_text())
+
+
+def test_a_bare_id_runs_version_1_and_version_2_only_when_named(tmp_path, capsys):
+    bare = _touch(tmp_path / "bare", "--task", "core/touch_cube")
+    named = _touch(tmp_path / "named", "--task", "core@2/touch_cube")
+    suite = _touch(tmp_path / "suite", "--suite", "core", "--task", "core/touch_cube")
+    assert bare["provenance"]["tasks"] == {"core/touch_cube": "1.0.0"} == suite["provenance"]["tasks"]
+    assert named["provenance"]["tasks"] == {"core/touch_cube": "2.0.0"}
+    assert suite["provenance"]["suite"]["version"] == "1"
+    # the versions are not pooled or paired with each other
+    assert main(["run", "--task", "core/touch_cube,core@2/touch_cube", "--model", "scripted/oracle",
+                 "--out", str(tmp_path / "both")]) == 1
+    assert "not comparable" in capsys.readouterr().err and not (tmp_path / "both").exists()
+    with pytest.raises(SystemExit, match="versions 1.0.0, 2.0.0"):
+        main(["compare", str(tmp_path / "bare"), str(tmp_path / "named")])
+    mixed = _touch(tmp_path / "mixed", "--suite", "core@1", "--task", "core@2/touch_cube")
+    assert mixed["provenance"]["suite"]["other_versions"] == {"core/touch_cube": "2.0.0"}
+    board = tmp_path / "board.html"
+    assert main(["leaderboard", *(str(tmp_path / d) for d in ("bare", "named", "suite", "mixed")), "--out", str(board)]) == 0
+    text = board.read_text()
+    assert "core/touch_cube 1.0.0" in text and "core/touch_cube 2.0.0" in text
+    assert "<td>core@1 <span" in text and "<td>core@1 + core/touch_cube 2.0.0 <span" in text
+
+
+def test_compare_takes_a_task_reference_with_a_version(tmp_path, capsys):
+    results = _touch(tmp_path / "a", "--task", "core@2/touch_cube")
+    for e in results["episodes"]:
+        e["subject"] = "other"
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b/results.json").write_text(json.dumps(results))
+    capsys.readouterr()
+    assert main(["compare", str(tmp_path / "a"), str(tmp_path / "b"), "--task", "core@2/touch_cube"]) == 0
+    assert "on core/touch_cube: 1 shared seeds" in capsys.readouterr().out

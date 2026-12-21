@@ -1,9 +1,19 @@
 # Published suites: their files and the code they name stay unchanged so that their results can be
 # reproduced. This file is not part of any suite's hash.
 #
+# defaults: suite -> the version a reference without one names (`core`, `core/cube_to_tray`). A suite not listed
+# has its first published version as default, so publishing a new version never changes what a bare id runs.
+#
 # hashes: suite -> the SHA-256 it was published with (core/suite.py suite_hash). A suite listed here is
 # frozen; `omakase-bench list suites` and the tests fail when one no longer has its hash. Publishing a
 # suite (`omakase-bench suite freeze`) appends to this block, which stays the last one of the file.
+defaults:
+  core: 1
+  manip: 1
+  grip: 1
+  team: 1
+  games: 1
+  drafts: 0
 hashes:
   core@1: d38cbff898a201b6ee7952696217a85632924673d1f78b5a5cf8bcd55a2d1fd6
   drafts@0: 689908dcf478ac0492cff8257690aba3badf1338a81cccfa90644bc9467dcbec
@@ -11,3 +21,7 @@ hashes:
   grip@1: bb9de59b6ca270f03731be12a98870da2f3deaef1e3ca3e506e629b53c79ce2d
   manip@1: e2a5b6b1fa71d36979f5a091469e8b612b2c9f8cbb7a750c0047dfd6cba6d9aa
   team@1: d5f98fd88cf2c3b7381848b39a59e28fe34fd68c3d42cdd20b8da81278af98be
+  core@2: 79d8652564c5e247d0f6aacf24e15dd7bae50c0a60c071d4c1eebff30954f0d0
+  manip@2: 6dd3fc07741bbea1892d96520afe6222f68684a7ca1ccd7c69aa8017ec1c385a
+  grip@2: 8c9a6a1007ed62bf6f560946274317ef39ed4d84d193e6233f4e2b90a4ba1071
+  team@2: 83a6f71b738abfa623b09947bf54f2374358997c7258abb0b2c20b75dd0784dd

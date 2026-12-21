@@ -59,6 +59,19 @@ arms:
       # the jaws pitched down with J7; IK keeps the arm near it, J1 and J5 moving least
       ready_offset_deg: {left_arm_joint2: -10, left_arm_joint7: -60}
       weights: [4, 1, 1, 1, 4, 0.3, 0.3]
+      # no IK answer puts the elbow above the shoulder (the teleoperation data keeps it 22 cm below at grasp)
+      elbow_below_shoulder: true
+      # J2 (the shoulder) is measured from flared_ready's J2 (home - 27.4 deg) and limited only below it, the
+      # direction that raises the elbow out and up: weight per rad^2 beyond 14 deg below, no IK answer past 28 deg
+      # below; the J2 range of the container-by-its-side-handles teleoperation dataset (manipulation-kit
+      # config/posture_ik.json, excursion_*)
+      excursion: {joint: left_arm_joint2, deadband_deg: 14.0, cap_deg: 28.0, weight: 20.0, ref_offset_deg: -27.4,
+                  side: below}
+      # flared_ready: the median arm posture over the last 0.5 s before the grippers close in the same dataset
+      # (146 of 155 episodes): elbows 22 cm below the shoulders and 12 cm out, hands 19 cm forward of HOME
+      # (manipulation-kit config/posture_ik.json, ready_postures)
+      ready_postures:
+        flared_ready: {left_arm_joint1: -52.8, left_arm_joint2: -27.4, left_arm_joint3: 41.1, left_arm_joint4: 17.9, left_arm_joint5: -25.3, left_arm_joint6: 38.3, left_arm_joint7: -45.5}
   right:
     joints: [right_arm_joint1, right_arm_joint2, right_arm_joint3, right_arm_joint4,
              right_arm_joint5, right_arm_joint6, right_arm_joint7]
@@ -77,6 +90,11 @@ arms:
       # the jaws pitched down with J7; IK keeps the arm near it, J1 and J5 moving least
       ready_offset_deg: {right_arm_joint2: -10, right_arm_joint7: 60}
       weights: [4, 1, 1, 1, 4, 0.3, 0.3]
+      elbow_below_shoulder: true
+      excursion: {joint: right_arm_joint2, deadband_deg: 14.0, cap_deg: 28.0, weight: 20.0, ref_offset_deg: -27.4,
+                  side: below}
+      ready_postures:
+        flared_ready: {right_arm_joint1: 52.8, right_arm_joint2: -27.4, right_arm_joint3: -41.1, right_arm_joint4: 17.9, right_arm_joint5: 25.3, right_arm_joint6: 38.3, right_arm_joint7: 45.5}
 end_effectors:
   left_gripper:
     type: parallel_gripper
@@ -174,6 +192,26 @@ poses:
       right_arm_joint5: 0.1467
       right_arm_joint6: 0.1928
       right_arm_joint7: 1.5708
+  # The waiting pose of tasks that keep the elbow below the shoulder: elbows 21 cm below the shoulders and
+  # 12 cm out, TCP at x 0.33, y +-0.46, z 0.95 m, jaws forward and down, 53 mm between arm and body
+  # (side_idle holds the elbows 3 cm above the shoulders).
+  elbows_out_idle:
+    lift: 0.25
+    joints:
+      left_arm_joint1: -1.0517
+      left_arm_joint2: 1.1093
+      left_arm_joint3: 1.4115
+      left_arm_joint4: -2.0748
+      left_arm_joint5: 1.4206
+      left_arm_joint6: 0.7325
+      left_arm_joint7: -0.6003
+      right_arm_joint1: 1.0517
+      right_arm_joint2: 1.1093
+      right_arm_joint3: -1.4115
+      right_arm_joint4: -2.0748
+      right_arm_joint5: -1.4206
+      right_arm_joint6: 0.7325
+      right_arm_joint7: 0.6003
 # Self-clearance leaves out the torso shell, whose collision geoms the URDF names *_exempt: the arms
 # pass closer to it than the clearance margin in every working pose.
 collision:

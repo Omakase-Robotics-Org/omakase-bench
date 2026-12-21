@@ -24,6 +24,7 @@ from omakase_bench.tasks.games.chess.layout import reach_tilt  # noqa: E402
 from omakase_bench.tasks.games.chess.referee import ChessReferee  # noqa: E402
 
 TASK = "games/chess"
+TASK_V1 = "games@1/chess"
 ARMS = ("left", "right")
 
 
@@ -45,8 +46,8 @@ def test_staunton_pieces_fit_their_size_with_collision_up_to_the_top(kind):
 
 
 def test_pieces_stand_still_in_mujoco():
-    ep = find_task(TASK).resolve(0)
-    task = find_task(TASK)
+    ep = find_task(TASK_V1).resolve(0)
+    task = find_task(TASK_V1)
     be = MujocoBackend()
     be.load_team({r.id: robot_for(task, ep.scene, r.id) for r in ep.scene.robots}, ep.scene)
     be.reset(ep.scene, seed=0)
@@ -94,7 +95,7 @@ def test_tilted_rotation_leans_away_from_the_robot_and_keeps_the_jaws_level():
 
 @pytest.fixture(scope="module")
 def game():
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     ep = task.resolve(0)
     be = MujocoBackend()
     be.load_team({r.id: robot_for(task, ep.scene, r.id) for r in ep.scene.robots}, ep.scene)
@@ -302,7 +303,7 @@ def test_the_move_backstop_stops_a_game_without_a_result_and_adjudication_is_opt
 
 
 def test_reach_table_covers_every_square_and_slot_for_both_colours():
-    p = find_task(TASK).raw["params"]
+    p = find_task(TASK_V1).raw["params"]
     for colour in (chess.WHITE, chess.BLACK):
         for sq in chess.SQUARE_NAMES:
             assert any(reach_tilt(p, colour, arm, sq) is not None for arm in ARMS), sq
@@ -312,7 +313,7 @@ def test_reach_table_covers_every_square_and_slot_for_both_colours():
 
 
 def test_layout_text_states_no_piece_poses():
-    ep = find_task(TASK).resolve(0)
+    ep = find_task(TASK_V1).resolve(0)
     for rid in ("a", "b"):
         text = ep.values["robots"][rid]["layout"]
         assert "a1 at x" in text and "capture slots" in text and "only your left arm reaches" in text
@@ -322,7 +323,7 @@ def test_layout_text_states_no_piece_poses():
 # --- a scripted opening through the real harness ------------------------------------------------------------------
 
 def test_scripted_players_play_an_en_passant_opening_without_faults(tmp_path):
-    raw = dict(find_task(TASK).raw)
+    raw = dict(find_task(TASK_V1).raw)
     raw["schedule"] = {**raw["schedule"], "max_turns": 5}
     raw["params"] = {**raw["params"], "scripted_games": [{"name": "ep", "moves": ["e4", "Nf6", "e5", "d5", "exd6"]}]}
     path = tmp_path / "chess.yaml"
@@ -485,12 +486,12 @@ def test_whole_body_commands_are_limited_checked_and_noisy(game):
 def test_without_whole_body_the_ee_prompt_is_unchanged():
     from omakase_bench.subjects.ee_agent import EEConfig
     from omakase_bench.robots.spec import load_robot
-    cfg = EEConfig.from_task(find_task("manip/chess_move").raw, load_robot("d1"))
+    cfg = EEConfig.from_task(find_task("manip@1/chess_move").raw, load_robot("d1"))
     assert not cfg.body.any and not cfg.say and cfg.tilt_max_deg == 0 and cfg.row_steps == 1
 
 
 def test_a_game_resumes_from_recorded_moves():
-    raw = dict(find_task(TASK).raw)
+    raw = dict(find_task(TASK_V1).raw)
     params = {**raw["params"], "start_moves": ["e4", "d5", "exd5", "Qxd5", "Nc3"], "start_clocks": {"a": 3500, "b": 3400}}
     from omakase_bench.tasks.games.chess.scene import _start_position
     where = _start_position(params)
@@ -625,7 +626,7 @@ def test_a_contact_on_the_way_back_to_the_idle_pose_is_ruled_after_the_turn(game
 
 
 def test_the_contact_rule_is_stated_and_the_waiting_robots_hold_their_idle_pose(tmp_path):
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     assert task.team.fault_policy("inter_robot_collision") == "report"
     assert "the robot whose turn it is loses, unless the waiting robot was not in its waiting position" in \
         " ".join(task.raw["ee"]["rules"].split())

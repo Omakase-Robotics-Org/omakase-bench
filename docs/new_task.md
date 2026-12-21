@@ -165,6 +165,7 @@ uv run omakase-bench suite freeze starter@1 --tasks manipulation/pick_place,core
 This copies each task's YAML into `suites/starter/v1/`, writes `suite.yaml` and records the suite's hash
 in `suites/frozen.yaml`. From then on the copy is what `--suite starter@1` runs, and the hash covers the
 YAML, the predicate vocabulary and the generator and goal modules the tasks name. A published suite never
-changes: the next change to a task is `starter@2`. A task id then resolves to the newest published copy;
+changes: the next change to a task is `starter@2`. A task id resolves to the copy in the suite's default version (the first
+one, unless `defaults` in `frozen.yaml` states another) and `starter@2/pick_place` to the one named;
 to run the package's working `task.yaml` pass its path to `--task`. That is why `cube_to_tray`'s own YAML
 is `suites/core/v1/cube_to_tray.yaml` and its package holds only code.

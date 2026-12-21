@@ -21,10 +21,11 @@ from omakase_bench.subjects.team import TeamSubject, build_team, parse_binding
 from omakase_bench.tasks.multi_robot.block_relay.relay import RelayReferee
 
 TASK = "team/block_relay"
+TASK_V1 = "team@1/block_relay"
 
 
 def _variant(tmp_path: Path, **changes):
-    raw = dict(find_task(TASK).raw)
+    raw = dict(find_task(TASK_V1).raw)
     for key, value in changes.items():
         raw[key] = value
     path = tmp_path / f"variant_{len(list(tmp_path.glob('variant_*')))}.yaml"
@@ -52,7 +53,7 @@ def _session(world, task, ep, robots, rid, on_action=lambda rid: None):
 # --- schema ---------------------------------------------------------------------------------------
 
 def test_task_declares_robots_schedule_and_referee():
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     assert task.team.ids == ("a", "b") and task.team.schedule.mode == "turns"
     assert [(s.start_pose, s.idle_pose) for s in task.team.robots] == [("", "side_idle")] * 2
     assert task.team.referee.endswith("RelayReferee") and task.success == {}
@@ -61,7 +62,7 @@ def test_task_declares_robots_schedule_and_referee():
     assert robot_for(task, task.scene, "b").name == "d1"
     scene = task.resolve(3).scene
     assert scene_from_dict(scene_to_dict(scene)) == scene
-    assert find_task("core/touch_cube").team is None and load_suite("team@1").tasks[0].id == TASK
+    assert find_task("core@1/touch_cube").team is None and load_suite("team@1").tasks[0].id == TASK
 
 
 @pytest.mark.parametrize("change, message", [
@@ -79,7 +80,7 @@ def test_bad_team_blocks_are_rejected_at_load(tmp_path, change, message):
 
 
 def test_bindings_precedence():
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     made = []
 
     def make(spec, interface, robot=""):
@@ -99,7 +100,7 @@ def test_bindings_precedence():
 # --- composition and per-robot views --------------------------------------------------------------
 
 def test_two_robots_in_one_scene_with_namespaced_names_and_own_views():
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     ep, robots, backend, world = _world(task)
     try:
         q = backend.joint_positions()
@@ -130,7 +131,7 @@ def test_two_robots_in_one_scene_with_namespaced_names_and_own_views():
 
 
 def test_gripper_limits_apply_per_robot(tmp_path):
-    raw = find_task(TASK).raw
+    raw = find_task(TASK_V1).raw
     robots = [dict(r) for r in raw["robots"]]
     robots[1]["gripper"] = {"max_opening_mm": 40}
     task = _variant(tmp_path, robots=robots)
@@ -150,7 +151,7 @@ def test_gripper_limits_apply_per_robot(tmp_path):
 
 def test_robots_collide_and_contacts_become_a_fault(tmp_path):
     """0.70 m apart the open jaws of the two robots at home overlap at the table centre."""
-    raw = find_task(TASK).raw
+    raw = find_task(TASK_V1).raw
     robots = [dict(r) for r in raw["robots"]]
     robots[1]["base"] = [0.70, 0, 180]
     task = _variant(tmp_path, robots=robots)
@@ -161,13 +162,13 @@ def test_robots_collide_and_contacts_become_a_fault(tmp_path):
         world.check_faults()
         assert world.faults[0]["kind"] == "inter_robot_collision" and world.faults[0]["robots"] == ["a", "b"]
         assert world.stop is not None and world.stop.reason == "fault:inter_robot_collision"
-        assert inter_robot_contacts(_world(find_task(TASK))[2].oracle(), ("a", "b")) == []
+        assert inter_robot_contacts(_world(find_task(TASK_V1))[2].oracle(), ("a", "b")) == []
     finally:
         backend.close()
 
 
 def test_referee_restores_what_a_turn_displaced():
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     ep, rs, backend, world = _world(task)
     try:
         ref = RelayReferee(ep.values, task.raw["params"])
@@ -192,7 +193,7 @@ def test_a_backend_without_multi_robot_is_refused(tmp_path):
         def info(self):
             return BackendInfo("isaac", "0", "isaac sim", "d1", "", 0.005, 0.02, frozenset())
 
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     team = TeamSubject({rid: build_subject("scripted/oracle") for rid in task.team.ids})
     with pytest.raises(ValueError, match="holds one robot only"):
         run_team_episode(task, 0, team, OneRobot(), RunConfig(out_dir=tmp_path), tmp_path / "e")
@@ -202,7 +203,7 @@ def test_a_backend_without_multi_robot_is_refused(tmp_path):
 
 def test_turns_episode_alternates_and_accounts_per_robot(tmp_path):
     cfg = RunConfig(out_dir=tmp_path / "run", video=False, run_budget=RunBudget(None, None))
-    res = run([build_subject("scripted/oracle")], [find_task(TASK)], [0], cfg, progress=lambda s: None)
+    res = run([build_subject("scripted/oracle")], [find_task(TASK_V1)], [0], cfg, progress=lambda s: None)
     e = res["episodes"][0]
     assert e["success"], e["evidence"]
     assert [t["robot"] for t in e["turns"]] == ["a", "b", "a", "b"] and all(t["valid"] for t in e["turns"])
@@ -226,7 +227,7 @@ def test_turns_episode_alternates_and_accounts_per_robot(tmp_path):
 def test_simultaneous_episode_runs_both_robots_in_lockstep(tmp_path):
     """Both robots move one block at once. Their ee start poses sit further back and their zone slots
     further apart than in the turns task: there, both arms out at once touch (a fault)."""
-    raw = find_task(TASK).raw
+    raw = find_task(TASK_V1).raw
     task = _variant(tmp_path, schedule={"mode": "simultaneous"},
                     ee={**raw["ee"], "start": {"left": [0.30, 0.20, 1.0, 180], "right": [0.30, -0.20, 1.0, 180]}},
                     params={**raw["params"], "slot_y": [0.16, 0.22]})
@@ -265,7 +266,7 @@ def test_named_poses_may_set_the_lift():
 
 def test_idle_robots_hold_their_idle_pose_and_transfers_are_logged(tmp_path):
     cfg = RunConfig(out_dir=tmp_path / "run", video=False, run_budget=RunBudget(None, None))
-    res = run([build_subject("scripted/oracle")], [find_task(TASK)], [1], cfg, progress=lambda s: None)
+    res = run([build_subject("scripted/oracle")], [find_task(TASK_V1)], [1], cfg, progress=lambda s: None)
     e = res["episodes"][0]
     assert e["success"] and e["faults"] == []
     import json
@@ -284,7 +285,7 @@ def test_idle_robots_hold_their_idle_pose_and_transfers_are_logged(tmp_path):
 
 def test_a_transfer_that_touches_something_is_a_fault(tmp_path):
     """A box where robot a's left hand passes on its way from home to side_idle."""
-    raw = find_task(TASK).raw
+    raw = find_task(TASK_V1).raw
     scene = dict(raw["scene"])
     scene["fixtures"] = [*scene["fixtures"], {"name": "post", "type": "box", "size": [0.08, 0.08, 0.10],
                                               "pos": [0.05, 0.40, 1.05], "color": "dark"}]
@@ -314,7 +315,7 @@ def test_home_idle_transfers_and_relay_turns_keep_the_wrist_from_spinning(tmp_pa
     side_idle. The wrist (joint 5) never swings more than 90 deg; the shoulder pitch (joint 2)
     sweeps from home to the table once per move, never by half a turn."""
     from omakase_bench.harness.team_session import transfer
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     ep, rs, backend, world = _world(task)
     try:
         s = _session(world, task, ep, rs, "a")
@@ -328,7 +329,7 @@ def test_home_idle_transfers_and_relay_turns_keep_the_wrist_from_spinning(tmp_pa
     finally:
         backend.close()
     cfg = RunConfig(out_dir=tmp_path / "run", video=False, run_budget=RunBudget(None, None))
-    e = run([build_subject("scripted/oracle")], [find_task(TASK)], [3], cfg, progress=lambda s: None)["episodes"][0]
+    e = run([build_subject("scripted/oracle")], [find_task(TASK_V1)], [3], cfg, progress=lambda s: None)["episodes"][0]
     assert e["success"]
     for rid, m in e["robots"].items():
         for arm in ("left", "right"):
@@ -339,7 +340,7 @@ def test_home_idle_transfers_and_relay_turns_keep_the_wrist_from_spinning(tmp_pa
 def test_a_step_that_would_jump_a_joint_is_refused_with_feedback():
     from omakase_bench.harness.ee_control import ArmTarget, EEController, EELimits
     from omakase_bench.subjects.ee_agent import EEAgent
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     ep, rs, backend, world = _world(task)
     try:
         s = _session(world, task, ep, rs, "a")

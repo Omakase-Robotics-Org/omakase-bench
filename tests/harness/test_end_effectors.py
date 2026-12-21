@@ -23,9 +23,10 @@ from omakase_bench.subjects.scripted_ee import make_controller, make_follower
 
 ARMS = ("left", "right")
 TASK = "grip/packed_grid_pick"
+TASK_V1 = "grip@1/packed_grid_pick"
 
 
-def _variant(tmp_path: Path, gripper, task: str = TASK):
+def _variant(tmp_path: Path, gripper, task: str = TASK_V1):
     """``task`` with its gripper block replaced (None removes it), loaded from a temporary file."""
     raw = dict(find_task(task).raw)
     raw.pop("gripper", None)
@@ -76,7 +77,7 @@ def test_values_outside_the_hardware_range_are_rejected_at_task_load(tmp_path, b
 
 
 def test_absent_block_means_no_limits(tmp_path):
-    assert find_task("manip/clutter_pick").gripper == {} and _variant(tmp_path, None).gripper == {}
+    assert find_task("manip@1/clutter_pick").gripper == {} and _variant(tmp_path, None).gripper == {}
     for spec in tool_specs(load_robot("d1")):
         assert "End-effector limits" not in spec.description
 
@@ -122,7 +123,7 @@ def test_ee_rows_accept_openings_only_under_limits_and_report_clamps(tmp_path):
         parse_row("L 400 170 900 0 w30", ARMS)                  # no limits: g must be 0 or 1
     with pytest.raises(ParseError):
         parse_row("L 400 170 900 w30", ARMS, widths=True)       # yaw missing
-    session = _session(find_task(TASK))
+    session = _session(find_task(TASK_V1))
     try:
         cfg = EEConfig.from_task(session.task.raw, session.robot)
         c = EEController(session, cfg.limits)
@@ -200,7 +201,7 @@ def _run(tmp_path, task, seeds):
 
 def test_packed_grid_needs_the_limit(tmp_path):
     """The scripted grasp succeeds with the task's limit; with full opening the pads land on a neighbour."""
-    limited = _run(tmp_path / "limited", find_task(TASK), (0, 1))["episodes"]
+    limited = _run(tmp_path / "limited", find_task(TASK_V1), (0, 1))["episodes"]
     assert [e["success"] for e in limited] == [True, True], [e["evidence"] for e in limited]
     for seed in (0, 1):
         session = _session(_variant(tmp_path, None), seed)
@@ -228,7 +229,7 @@ def test_tools_api_grasp_in_the_packed_grid(tmp_path, limited):
     """The robot API (tools and code interfaces) obeys the same limit: open_gripper opens to 44 mm
     and the pick succeeds; without the block it opens fully and a pad lands on a neighbour."""
     from omakase_bench.harness.session import StopEpisode
-    task = find_task(TASK) if limited else _variant(tmp_path, None)
+    task = find_task(TASK_V1) if limited else _variant(tmp_path, None)
     session = _session(task, 3)
     api = session.api
     try:
@@ -274,7 +275,7 @@ def test_ee_agent_end_to_end_under_limits(tmp_path):
     agent = EEAgent(model, "fake/rows")
     model.agent = agent
     cfg = RunConfig(out_dir=tmp_path, video=False, run_budget=RunBudget(None, None))
-    task = find_task(TASK)
+    task = find_task(TASK_V1)
     seed = next(s for s in range(10) if task.resolve(s).scene.element(task.resolve(s).values["target"]).pos[1] > 0)
     ep = run([agent], [task], [seed], cfg, progress=lambda s: None)["episodes"][0]
     assert ep["success"], ep["evidence"]

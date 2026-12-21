@@ -1,0 +1,8 @@
+id: core
+version: 2
+description: 'Phase 1 tabletop and wall tasks on a fixed base, done with the elbows
+  below the shoulders (posture: prefer). Same goals and success checks as core@1.
+  Changed for the posture: the torso stands higher, and the wall with the button 0.12
+  m nearer, because at the core@1 distance joint 1 turns more than 100 deg from home.'
+tasks: [touch_cube, cube_to_tray, press_button]
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]

@@ -72,6 +72,27 @@ class ArmPosture:
     ready_offset_deg: Mapping[str, float] = field(default_factory=dict)
     #: per-joint weight of the distance from the working posture and of the travel from the current joints
     weights: tuple[float, ...] = ()
+    #: a joint kept near the working posture (``PostureExcursion``); None: none
+    excursion: "PostureExcursion | None" = None
+    #: named alternative working postures, each a ``ready_offset_deg`` mapping; chosen with
+    #: ``PostureSolver(ready=<name>)``
+    ready_postures: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    #: the posture solver refuses answers with the elbow point above the shoulder point
+    elbow_below_shoulder: bool = False
+
+
+@dataclass(frozen=True)
+class PostureExcursion:
+    """``posture.excursion``: ``joint`` costs ``weight`` per rad^2 beyond ``deadband_deg`` from the working
+    posture, and no IK answer goes past ``cap_deg``."""
+    joint: str
+    deadband_deg: float
+    cap_deg: float
+    weight: float
+    #: the reference is home plus this offset (deg); None: the working posture
+    ref_offset_deg: float | None = None
+    #: "both", or "below": only the joint below the reference is limited
+    side: str = "both"
 
 
 @dataclass(frozen=True)
@@ -98,6 +119,13 @@ class Arm:
     self_collision_from: str = ""
     #: shoulder, elbow and wrist points and the posture band; None: no posture prior or metrics
     posture: ArmPosture | None = None
+    #: the preset's own home while ``home`` is another pose (:meth:`RobotSpec.with_home`); empty: ``home``
+    preset_home: tuple[float, ...] = ()
+
+    @property
+    def posture_home(self) -> tuple[float, ...]:
+        """The home the posture offsets count from: a task that starts the arm elsewhere keeps the working posture."""
+        return self.preset_home or self.home
 
 
 @dataclass(frozen=True)
@@ -224,7 +252,7 @@ class RobotSpec:
             return self
         from dataclasses import replace
         named = self.pose(pose)
-        arms = {n: replace(a, home=tuple(float(named[j]) for j in a.joints)) for n, a in self.arms.items()}
+        arms = {n: replace(a, home=tuple(float(named[j]) for j in a.joints), preset_home=a.posture_home) for n, a in self.arms.items()}
         return replace(self, arms=arms)
 
     def visual_urdf(self, variant: str | None = None) -> Path:
@@ -365,7 +393,8 @@ def _posture(arm: str, p: Any, side: str, d: Path) -> ArmPosture | None:
     missing = {"shoulder", "elbow", "wrist"} - set(p)
     if missing:
         raise ValueError(f"{where}: missing {sorted(missing)}")
-    unknown = set(p) - {"shoulder", "elbow", "wrist", "seeds", "band", "outboard", "ready_offset_deg", "weights"}
+    unknown = set(p) - {"shoulder", "elbow", "wrist", "seeds", "band", "outboard", "ready_offset_deg", "weights",
+                        "excursion", "ready_postures", "elbow_below_shoulder"}
     if unknown:
         raise ValueError(f"{where}: unknown field(s) {sorted(unknown)}")
     from ..harness.kinematics.posture import PostureBand
@@ -375,7 +404,25 @@ def _posture(arm: str, p: Any, side: str, d: Path) -> ArmPosture | None:
                       tuple(p.get("seeds", ("home",))), dict(p.get("band") or {}),
                       tuple(float(v) for v in outboard),
                       {str(k): float(v) for k, v in (p.get("ready_offset_deg") or {}).items()},
-                      tuple(float(w) for w in p.get("weights") or ()))
+                      tuple(float(w) for w in p.get("weights") or ()), _excursion(p.get("excursion"), where),
+                      {str(n): {str(k): float(v) for k, v in (o or {}).items()}
+                       for n, o in (p.get("ready_postures") or {}).items()},
+                      bool(p.get("elbow_below_shoulder", False)))
+
+
+def _excursion(e: Any, where: str) -> PostureExcursion | None:
+    if not e:
+        return None
+    need = {"joint", "deadband_deg", "cap_deg", "weight"}
+    if not need <= set(e) or set(e) - need - {"ref_offset_deg", "side"}:
+        raise ValueError(f"{where}.excursion: needs joint, deadband_deg, cap_deg and weight (optional ref_offset_deg, "
+                         f"side), got {sorted(e)}")
+    side = str(e.get("side", "both"))
+    if side not in ("both", "below"):
+        raise ValueError(f"{where}.excursion.side: 'both' or 'below', got {side!r}")
+    ref = e.get("ref_offset_deg")
+    return PostureExcursion(str(e["joint"]), float(e["deadband_deg"]), float(e["cap_deg"]), float(e["weight"]),
+                            None if ref is None else float(ref), side)
 
 
 def _coupled(c: Mapping[str, Any], d: Path) -> CoupledLimit:

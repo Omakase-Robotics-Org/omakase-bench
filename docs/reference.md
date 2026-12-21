@@ -17,7 +17,7 @@ the chess task, the D1 daemon API, the backends and what was verified. For the l
 | `leaderboard RUN... --out site/index.html` | static leaderboard from `results.json` files |
 | `showcase` | run + side-by-side video in one step |
 | `robot check ROBOT [--out DIR]` | load a robot description, solve IK around each arm's home, render stills |
-| `suite freeze ID@N --tasks a,b --seeds 0-19` | publish a suite: copy each task's YAML, record the hash |
+| `suite freeze ID@N --tasks a,b --seeds 0-19` | publish a suite from task ids or YAML paths: copy each task's YAML, record the hash |
 | `chess tour\|resume\|cpl\|video ...` | the tools of `games/chess` (commands a task package adds) |
 
 Useful `run` options: `--code-mode iterative`, `--backend isaac -B host=local`,
@@ -74,20 +74,23 @@ robot in the episode.
 ## Arm posture and the motion guard
 
 A task opts into the posture prior with `posture: off | prefer | require` at the top level of its YAML
-(absent means `off`; every published task is `off`). With `prefer` or `require` the IK is `dls_posture`,
+(absent means `off`, which every `@1` task is; the `@2` suites use `prefer`). With `prefer` or `require` the IK is `dls_posture`,
 which picks among a target's solutions the one nearest a working posture with the least joint travel, the
 API offers `move_ee(..., tilt_deg=)` and `move_ee_pose`, move results carry `posture: {in_band,
 elbow_above_shoulder_mm}`, the prompt states the band, and the robot's coupled joint limits are enforced.
 `require` refuses an out-of-band move before anything moves. The robot declares the band, the working
 posture (`ready_offset_deg`), the joint weights and the coupled limits in `robot.yaml`
 (`arms.<arm>.posture`, `coupled_limits`). The algorithm and its measurements are in
-`docs/design/tool_use_posture.md` section 2.
+`docs/design/tool_use_posture.md` section 2. `posture_reference: <name>` pulls the IK toward one of the robot's
+named working postures (`arms.<arm>.posture.ready_postures`) instead; `flared_ready` on the D1 holds the elbow
+low and out to the side.
 
 A robot may name a motion guard in `robot.yaml` (`guard: <module>`, interface in `robots/guard.py`); the D1's
 is the one its controller enforces (5 mm to the body, 45 mm between the arms). Every control tick of every
 episode is checked and the episode row records the minimum clearances and the refused ticks (`guard`; never
 scored). In a task with `posture` other than `off` the guard is also enforced: the IK rejects refused
-solutions and `Session.command_joints` drops an arm's targets the guard refuses, with the reason.
+solutions and `Session.command_joints` drops an arm's targets the guard refuses, or whose path takes the elbow
+above the shoulder on a robot with `elbow_below_shoulder`, with the reason.
 
 Episodes also record `posture` metrics per task (in-band share, elbow above shoulder, joint-1 excursion,
 coupled-limit share) for robots that declare a band, whatever the task's mode. `harness/frame_gate.py`
@@ -214,8 +217,8 @@ robot starts with both arms in `side_idle`; the left arm stays there, the torso 
 Every episode starts with the arms at the robot's home: `robot.yaml`
 `arms.<arm>.home`, for the D1 the normal home of `spec.json` (`home`). A task
 may name another pose of the preset (`scene.robot.home: <pose>`). An `ee` task
-then moves the arms to its working pose (`ee.start`, gripper down above the
-table); with `ee.start_path: staged` the joints listed in
+then moves the arms to its working pose (`ee.start`, per arm TCP x, y, z, yaw and
+optionally tilt; gripper down above the table without a tilt); with `ee.start_path: staged` the joints listed in
 `arms.<arm>.leave_home_first` (D1: the shoulder pitch) move first, so the hand
 rises before the wrist turns down. A single joint-space move from the D1 home
 takes the jaws about 9 cm below their home height, into objects near the table
@@ -228,7 +231,8 @@ tasks set the torso lift to 0.15 m (at 0.10 m the open jaws at home hang over
 the near board ranks and the blocks). `spec.json` also holds
 `manipulation_home`, a pose with the jaws already turned down, which a task may
 name as its start. A task id without a suite (`--task manip/chess_move`)
-resolves to the newest suite version that holds it.
+resolves to the suite's default version, `@1` for every suite but `drafts`,
+which has only `@0`; `--task manip@2/chess_move` names the copy in `manip@2`.
 
 ## End-effector limits per task
 

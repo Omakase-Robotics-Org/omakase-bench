@@ -117,13 +117,14 @@ class RobotAPI:
         self.spec = session.robot
         self.kin = Kinematics(self.spec)
         self.ik = ik_solver(self.spec.ik_solver, self.kin)
-        #: task YAML ``posture``: prefer and require solve with the posture prior and its coupled limits
+        #: task YAML ``posture``: prefer and require solve with the posture prior and its coupled limits,
+        #: pulled toward the working posture ``posture_reference`` names
         self.posture_mode = getattr(session, "posture_mode", "off")
         task = getattr(session, "task", None)
         self.features = task_features(task.raw) if task is not None else frozenset()
         if self.posture_mode != "off":
             from .kinematics.posture_ik import PostureSolver
-            self.ik = PostureSolver(self.kin, coupled=True)
+            self.ik = PostureSolver(self.kin, coupled=True, ready=getattr(session, "posture_reference", None))
         q = self.session.backend.joint_positions()
         self._origin = self._base_pose(q)
 

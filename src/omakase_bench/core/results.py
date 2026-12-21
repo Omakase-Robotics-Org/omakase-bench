@@ -165,7 +165,9 @@ def build_results(*, episodes, subjects, tasks, seeds, cfg, backend_info, starte
         "provenance": {
             "omakase_bench": __version__, "git_commit": _git_commit(),
             "suite": ({"id": suite.id, "version": suite.version, "content_hash": suite.content_hash,
-                       "official": official_seeds and cfg.time_mode == "lockstep"} if suite else None),
+                       "official": official_seeds and cfg.time_mode == "lockstep",
+                       "other_versions": {t.id: t.version for t in tasks if (t.id, t.version) not in own}}
+                      if suite else None),
             "tasks": {t.id: t.version for t in tasks}, "seeds": list(seeds),
             "backend": dataclasses.asdict(backend_info) | {"capabilities": sorted(backend_info.capabilities)},
             "robots": {r: load_robot(r).sha256() for r in robots},

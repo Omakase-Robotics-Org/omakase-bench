@@ -37,7 +37,7 @@ def grasp_wrist(yaw: float) -> float:
     return d - 90.0 if d > 45.0 else d
 
 
-def side_grasp(api: RobotAPI, arm: str, p, yaw: float, tilt_deg: float, turn: int = 0) -> tuple[float, np.ndarray]:
+def side_grasp(api: RobotAPI, arm: str, p, yaw: float, tilt_deg: float, turn: float = 0) -> tuple[float, np.ndarray]:
     """A tilted grasp of a box from the robot's side: the wrist angle (deg) at which the jaws close across the
     pair of faces whose normal is nearest the horizontal direction from the arm's shoulder through ``p``
     (``turn`` quarter turns further: the other face pair, or the same pair from the other side), and the
@@ -45,37 +45,56 @@ def side_grasp(api: RobotAPI, arm: str, p, yaw: float, tilt_deg: float, turn: in
     s = api._shoulder(arm)
     heading = math.atan2(p[1] - s[1], p[0] - s[0])
     phi = yaw + (round((heading - yaw) / (math.pi / 2)) + turn) * (math.pi / 2)
-    t = math.radians(tilt_deg)
-    return math.degrees(phi), np.array([math.sin(t) * math.cos(phi), math.sin(t) * math.sin(phi), -math.cos(t)])
+    wrist = math.degrees(phi)
+    # move_ee leans the hand away from the shoulder whichever way the wrist is turned
+    rot = api.tilt_rotation(arm, p, tilt_deg, api._rotation_for(arm, "down", wrist))
+    return wrist, rot @ np.array(api.spec.hand_of(arm).approach_axis, float)
 
 
-def _assess(api: RobotAPI, arm: str, points, wrist_deg: float, tilt_deg: float) -> tuple[int, float] | None:
-    """(waypoints out of the posture band, summed posture cost) of the IK solutions of ``points`` with
-    ``move_ee(..., "down", wrist_deg, tilt_deg)`` (either jaw order), each seeded by the previous one, under the
-    task's IK rules (the motion guard, the coupled limits); None if a point has no acceptable solution. The
-    cost (``PostureSolver.cost``: distance from the working posture plus travel) does not see the band: a
-    solution the solver's fallback finds with the elbow above the shoulder can cost less than an in-band one."""
+def _assess(api: RobotAPI, arm: str, points, wrist_deg: float, tilt_deg: float,
+            approach: str = "down") -> tuple[int, float] | None:
+    """(waypoints out of the posture band, summed posture cost) of the straight-line moves through ``points``
+    with ``move_ee(..., approach, wrist_deg, tilt_deg)`` (either jaw order, chosen as ``move_ee`` chooses), from
+    the current joints, under the task's IK rules (the motion guard, the coupled limits, the elbow rule); None
+    if a point has no straight line to it or, with ``posture: require``, only one outside the band. The cost (``PostureSolver.cost``: distance from the working posture
+    plus travel) does not see the band: a solution the solver's fallback finds with the elbow above the
+    shoulder can cost less than an in-band one."""
     q = dict(api._q())
-    joints = api.spec.arms[arm].joints
+    joints = list(api.spec.arms[arm].joints)
+    key = getattr(api.ik, "cost", None)
     cost, out = 0.0, 0
-    for pt in points:
-        rots = [api._rotation_for(arm, "down", w) for w in (wrist_deg, wrist_deg + 180.0)]
-        if tilt_deg:
-            rots = [api.tilt_rotation(arm, pt, tilt_deg, r) for r in rots]
-        now = np.array([q[j] for j in joints])
-        sols = [r for r in (api.ik.solve_ik(arm, np.asarray(pt, float), rot, q) for rot in rots) if r.ok]
-        if not sols:
-            return None
-        key = getattr(api.ik, "cost", None)
-        res = min(sols, key=lambda r: (r.in_band is False, key(arm, np.array(r.q), now) if key else 0.0))
-        out += res.in_band is False
-        cost += key(arm, np.array(res.q), now) if key else 0.0
-        q.update(zip(joints, res.q))
+    try:
+        for pt in points:
+            pt = np.asarray(pt, float)
+            rots = [api._rotation_for(arm, approach, w) for w in (wrist_deg, wrist_deg + 180.0)]
+            if tilt_deg:
+                rots = [api.tilt_rotation(arm, pt, tilt_deg, r) for r in rots]
+            now = np.array([q[j] for j in joints])
+            sols = [(r, rot) for r, rot in ((api.ik.solve_ik(arm, pt, rot, q), rot) for rot in rots) if r.ok]
+            sols.sort(key=lambda s: (s[0].in_band is False, key(arm, np.array(s[0].q), now) if key else 0.0))
+            api.kin.set_q(q)
+            start_p, start_r = api.kin.tcp_pose(arm)
+            n = max(1, int(math.ceil(float(np.linalg.norm(pt - start_p)) / 0.01)))
+            for res, rot in sols:
+                path = api._straight_path(arm, joints, q, start_p, start_r, pt, rot, n)
+                if path is not None:
+                    break
+            else:
+                return None
+            if res.in_band is False and api.posture_mode == "require":
+                return None
+            out += res.in_band is False
+            cost += key(arm, path[-1], now) if key else 0.0
+            q.update(zip(joints, (float(v) for v in path[-1])))
+    finally:
+        api._q()
     return out, cost
 
 
 #: tilts the posture reference programs try
-TILTS = (0.0, 15.0, 30.0, 45.0)
+TILTS = (0.0, 15.0, 30.0, 45.0, 60.0)
+#: wrist turns (quarter turns) of ``side_grasp`` for a grasp or touch that any wrist angle serves
+EIGHTH_TURNS = (0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2)
 
 
 def tilted_plan(api: RobotAPI, arm: str, p, yaw: float, points, tilts=TILTS, turns=(0, 1, -1, 2)):
@@ -89,6 +108,14 @@ def tilted_plan(api: RobotAPI, arm: str, p, yaw: float, points, tilts=TILTS, tur
             if got is not None and (best is None or got < best[0]):
                 best = (got, (tilt, wrist, a))
     return None if best is None else best[1]
+
+
+def wrist_plan(api: RobotAPI, arm: str, points, approach: str) -> float | None:
+    """The wrist angle (deg) of ``move_ee(..., approach, wrist)`` with the least posture cost over the straight lines
+    through ``points``, for a motion that any wrist angle serves (a press with the closed jaws); None if none has
+    them."""
+    got = [(g, w) for w in (15.0 * k for k in range(-5, 7)) if (g := _assess(api, arm, points, w, 0.0, approach)) is not None]
+    return min(got)[1] if got else None
 
 
 def posture_lift(api: RobotAPI, session: Session, arm: str, z_tcp: float, tilt_deg: float) -> None:

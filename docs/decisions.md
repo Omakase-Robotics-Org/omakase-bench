@@ -615,3 +615,45 @@ episodes of `core@1`, `manip@1`, `grip@1`, `team@1`, `drafts@0` and `games@1`, w
 `core/press_button` is in band in 97.8 % of samples; with the stock solver every published episode has the
 same joint travel and result as before (90 episodes compared). The guard's forward kinematics match the
 bench model to 0.001 mm per link origin.
+
+## D28. The `@2` suites: elbows below the shoulders
+
+`core@2`, `manip@2`, `grip@2` and `team@2` hold the tasks of the `@1` suites with `posture: prefer` and
+`posture_reference: flared_ready`. The goals, the success checks and the seeds are those of `@1`; the reference
+programs reach with tilted hands from the robot's side. The elbow rule applies through the task YAML alone: `@1`
+tasks declare no posture and run on the stock solver with the motions they were published with.
+
+- **Reference posture.** The IK is pulled toward `flared_ready`, whose elbows stand 22 cm below and 12 cm outside the
+  shoulders. A low elbow alone also admits an upper arm folded against the ribs.
+- **Torso lift 0.30 m** on the tabletop tasks (0.10 to 0.15 m in `@1`) and 0.20 m at the button wall: a hand over the
+  table with the elbow below the shoulder needs the shoulder high.
+- **Reach near the centre line and quarter turns.** With that posture and the coupled wrist limit no hand at yaw 0
+  reaches closer than about 0.15 m to the centre line at the table, and no hand turns by 90 deg. Blocks to stack, the
+  packed grid and the relay's blocks and slots stand further out; the `clutter_pick` row stands at 45 deg to the
+  robot instead of across it; each arm moves the chess pieces of `chess_move` on its own side.
+- **Button wall 0.12 m nearer.** At the distance of `core@1` joint 1 turns more than 100 deg from home.
+- **Room for leaning fingers.** A tilted hand turns its open jaws towards the neighbours: the packed grid is pitched
+  52 mm along x and 63 to 66 mm across, and `chess_move`, `sort` and `block_relay` open the hands to 64 or 70 mm.
+- **Waiting pose.** `side_idle` and `side_idle_outward` hold the elbows 3 cm above the shoulders. A waiting robot of
+  `team@2` holds `elbows_out_idle`: elbows 21 cm below and 12 cm outside.
+- **Reference programs.** A tilted cube is held with the closed fingertips 4 mm short of its centre and let go 7 mm
+  above the tray floor. The planner of the `ee` references checks the open hand's collision boxes against the
+  neighbouring objects and tray walls at every grasp and release, and dry-runs each move's IK. A held object that
+  stands on its support before the fingertips are at the release pose is let go there.
+- **What a model has to do differently.** A grasp straight down is refused in `cube_to_tray` of `core@2`, with the
+  reason in the reply; `move_ee` takes `tilt_deg` there, and the prompt describes it.
+- **A name without a version stays on `@1`.** `suites/frozen.yaml` states the default version of each suite, and a bare
+  `core` or `core/cube_to_tray` names it; `@2` runs only when named. Resolving to the newest version instead would
+  change what an existing command or script measures on the day a suite is published.
+- **Scores of `@1` and `@2` are not comparable.** Layouts, torso heights and the accepted motions differ. A run that
+  names both versions of a task and `omakase-bench compare` over both are refused; the leaderboard keeps them in
+  separate rows.
+
+There is no `games@2`. An open hand gripping a 38 mm pawn clears a 69 mm queen on the next square up to a tilt of 10 deg
+and a 77 mm king only untilted, and the opening position puts both beside the pawns of the d and e files. On those
+files of the 45 mm board no hand yaw between -90 and 90 deg with a tilt up to 30 deg (15 deg and 5 deg steps, 14
+combinations of torso lift and reach) both keeps the elbow below the shoulder and clears the queen. A reference player
+that changes torso lift and base position per rank left 12 of 82 turns of the three scripted games for the referee to
+put right, its fingers touched the king or the queen in each game, and an arm touched the torso shell in two. A
+`games@2` needs wider squares or a set with less height difference between king and pawn. `games@1` stays the current
+version.

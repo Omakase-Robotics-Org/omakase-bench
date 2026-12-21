@@ -436,6 +436,10 @@ class EEController:
             rotation = self._rotation(arm, yaw_goal)
         res = self.ik.solve_ik(arm, tcp_goal, rotation, q, pos_tol=lim.ik_pos_tol_m,
                                ang_tol=math.radians(lim.ik_ang_tol_deg), restarts=0)
+        if not res.ok and hasattr(self.ik, "rejoin"):
+            # a solver with a joint-limited full solve for a row whose branch has run out
+            res = self.ik.rejoin(arm, tcp_goal, rotation, q, pos_tol=lim.ik_pos_tol_m,
+                                 ang_tol=math.radians(lim.ik_ang_tol_deg))
         if not res.ok:
             if res.reason.startswith("wrist limit"):
                 self.jumps[arm] = "wrist limit"
@@ -745,14 +749,14 @@ class EEController:
         self.session.advance(lim.step_seconds, on_tick)
 
     def move_to_start(self, start: Mapping[str, Sequence[float]], staged: bool = False) -> None:
-        """Bring each arm to its start pose (TCP x, y, z in m and yaw in deg) in joint space. With
-        ``staged`` the joints the preset names in ``leave_home_first`` reach their targets first and
-        the others follow, so that an arm leaving the robot's home lifts off what stands below it
-        before it turns (robot.yaml ``arms.<arm>.leave_home_first``)."""
+        """Bring each arm to its start pose (TCP x, y, z in m, yaw in deg and an optional tilt in deg, see
+        :func:`row_rotation`) in joint space. With ``staged`` the joints the preset names in
+        ``leave_home_first`` reach their targets first and the others follow, so that an arm leaving the
+        robot's home lifts off what stands below it before it turns (robot.yaml ``arms.<arm>.leave_home_first``)."""
         api = self.session.api
         for arm, (x, y, z, *yaw) in start.items():
             q = self._q()
-            rotation = self._rotation(arm, yaw[0] if yaw else 0.0)
+            rotation = self._rotation(arm, yaw[0] if yaw else 0.0, yaw[1] if len(yaw) > 1 else 0.0)
             # the staged start (new tasks) takes the solution nearest the current joints, so that no
             # joint turns by half a revolution; the single move keeps its published behaviour
             robot_ik = self.session.api.ik

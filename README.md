@@ -51,7 +51,7 @@ episode `episodes/<subject>/<task>/<seed>/` with `trace.jsonl`, `result.json` an
 | --- | --- |
 | **Robot** | A URDF plus `robot.yaml` (arms, grippers, cameras, base, named poses, limits). `robots/d1` is a two-arm mobile manipulator; `robots/arm6` is a six-joint arm made of boxes. Nothing else in the code names a robot's joints. |
 | **Task** | A package `tasks/<family>/<task>/`: a YAML definition (scene, what varies per seed, instruction, success check, budget) and a reference solution. Success is read from simulator ground truth. |
-| **Suite** | A named, versioned list of tasks and seeds, frozen with a hash so results stay comparable: `core@1`, `manip@1`, `grip@1`, `team@1`, `games@1`. |
+| **Suite** | A named, versioned list of tasks and seeds, frozen with a hash so results stay comparable: `core@1`, `manip@1`, `grip@1`, `team@1`, `games@1`, and `@2` of all but `games`, which keeps the robot's elbows below its shoulders. A name without a version (`core/cube_to_tray`) means `@1`; `core@2` and `core@2/cube_to_tray` name the other. Scores of `@1` and `@2` are not comparable. |
 | **Interface** | How a subject acts. `tools`: one robot API call per model turn. `code`: a program against the same API, run in a sandbox. `ee`: fingertip targets step by step from camera images. `chunks`: joint action chunks for VLA policies. `scripted`: the reference solutions. |
 | **Backend** | What executes the commands: MuJoCo (default, CPU), Isaac Sim, or a real robot. Simulators add reset and ground truth; a task says what it needs. |
 | **Harness** | Everything between the model and the robot: the turn loop, the one robot API all commands pass through, safety checks, IK, observations. |

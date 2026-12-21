@@ -45,7 +45,8 @@ def test_the_scripted_player_solves_it(tmp_path):
 
 @pytest.mark.parametrize("interface", ["tools", "code"])
 def test_a_stand_in_model_solves_it_through_each_model_interface(tmp_path, interface):
-    episode = _run(tmp_path, build_subject("mock/place", interface))[0]
+    # the stand-in grasps straight down, which the elbow rule of core@2 refuses
+    episode = _run(tmp_path, build_subject("mock/place", interface), task=find_task("core@1/cube_to_tray"))[0]
     assert episode["success"], (episode["exit_reason"], episode["exit_detail"], episode["evidence"])
     assert episode["interface"] == interface and episode["usage"]["model_calls"] >= 1
     assert (tmp_path / episode["artifacts"]["trace"]).exists()

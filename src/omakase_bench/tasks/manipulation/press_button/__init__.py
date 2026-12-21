@@ -11,7 +11,7 @@ import numpy as np
 
 from ....harness.api import RobotAPI
 from ....harness.session import Session
-from ....subjects.scripted import tip_reach
+from ....subjects.scripted import tip_reach, wrist_plan
 from ...base import TaskPackage
 
 
@@ -22,11 +22,16 @@ def press(api: RobotAPI, session: Session, name: str = "button") -> str:
     n = np.array(item["facing"])
     arm = api.spec.arm_for(face[1])
     api.close_gripper(arm)
-    pre = face + n * 0.10
-    api.move_ee(arm, *pre, "forward", 90.0)
-    press = face + n * (tip_reach(api, arm) - 0.007)
-    api.move_ee(arm, *press, "forward", 90.0)
-    api.move_ee(arm, *pre, "forward", 90.0)
+    # a hand that starts its press nearer the button stays clear of the robot's own chest
+    ahead = 0.10 if session.posture_mode == "off" else 0.05
+    pre, contact = face + n * ahead, face + n * (tip_reach(api, arm) - 0.007)
+    wrist = 90.0
+    if session.posture_mode != "off":
+        best = wrist_plan(api, arm, (pre, contact), "forward")
+        wrist = wrist if best is None else best
+    api.move_ee(arm, *pre, "forward", wrist)
+    api.move_ee(arm, *contact, "forward", wrist)
+    api.move_ee(arm, *pre, "forward", wrist)
     return arm
 
 

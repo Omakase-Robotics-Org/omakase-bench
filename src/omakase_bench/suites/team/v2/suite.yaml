@@ -1,0 +1,9 @@
+id: team
+version: 2
+description: 'Tasks with several robots in one scene, each driven by its own agent,
+  done with the elbows below the shoulders (posture: prefer). Same goal and success
+  check as team@1. Changed for the posture: the waiting robot holds elbows_out_idle
+  instead of side_idle, whose elbows are above the shoulders; a higher torso; block
+  and slot positions at least 0.13 m off the centre line; hands open to 70 mm.'
+tasks: [block_relay]
+seeds: [0, 1, 2, 3, 4]

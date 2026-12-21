@@ -13,8 +13,21 @@ on the suites as published (`suites/frozen.yaml`).
 | `manip@1` | chess_move, stack, sort, clutter_pick | 20/20 (5 seeds) | 120/120 |
 | `grip@1` | packed_grid_pick | 5/5 | 29/30 (seed 21: a pad displaced a neighbour) |
 | `team@1` | block_relay | 5/5 | 29/30 (seed 8: one block not placed in three turns) |
+| `core@2` | touch_cube, cube_to_tray, press_button | 60/60 (20 seeds) | |
+| `manip@2` | chess_move, stack, sort, clutter_pick | 20/20 (5 seeds) | |
+| `grip@2` | packed_grid_pick | 5/5 | |
+| `team@2` | block_relay | 5/5 | |
 | `drafts@0` | elevator_call | 5/5 | |
 | `games@1` | chess | see "Scripted players" below | |
+
+Arm posture over every frame (10 Hz) of the `@2` runs above: no elbow above its shoulder.
+
+| Suite | Highest elbow below the shoulder | Elbow outside the shoulder: least / 5th percentile / median | Joint 1 range, most | Joint 2 above its cap, least |
+| --- | --- | --- | --- | --- |
+| `core@2` | 154 mm | -17 / 26 / 90 mm | 75 deg | 7.9 deg |
+| `manip@2` | 151 mm | 23 / 63 / 157 mm | 73 deg | 0.5 deg |
+| `grip@2` | 176 mm | 28 / 80 / 157 mm | 44 deg | 19.0 deg |
+| `team@2` | 171 mm | 28 / 113 / 120 mm | 72 deg | 6.7 deg |
 
 ## Chess between two robots (`games/chess`)
 

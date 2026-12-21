@@ -712,7 +712,8 @@ seeds 0 to 29.
 (`tasks/tool_use/<task>/task.yaml`, `status: draft`), then
 `omakase-bench suite freeze tools@1 --tasks ... --seeds 0-5` copies the YAML and records the hash, which
 covers the YAML, the predicate vocabulary and the generator, monitor and process-law modules. A change after
-that is `tools@2`. `core@2` and `manip@2` (posture) are separate freezes.
+that is `tools@2`. The posture suites `core@2`, `manip@2`, `grip@2` and `team@2` are separate freezes
+(`docs/decisions.md`, D28).
 
 **Saturation.** D17 records the frontier solving the first suite almost always. What makes `tools@1` harder
 without making the reference flaky:

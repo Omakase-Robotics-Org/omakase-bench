@@ -369,6 +369,7 @@ class Session:
         self.gripper = dict(self.task.gripper)
         self._limited_arms = [(self.robot.hand_of(arm), lim) for arm, lim in self.gripper.items()]
         self.posture_mode = posture_mode(self.task.raw, robot)
+        self.posture_reference = posture_reference(self.task.raw, robot)
         #: arm -> its joints, for the coupled-limit check of command_joints (tasks that opt into posture)
         self._coupled_arms = ({n: a.joints for n, a in robot.arms.items()}
                               if self.posture_mode != "off" and robot.coupled_limits else {})
@@ -429,7 +430,9 @@ class Session:
     def _guard_check(self, targets: Mapping[str, float], step: float = math.radians(2.0)
                      ) -> tuple[dict[str, float], list[str]]:
         """Drop the arm targets the robot's motion guard refuses: the target configuration, or the straight
-        joint-space path to it sampled every ``step`` rad (the robot's controller checks the swept path)."""
+        joint-space path to it sampled every ``step`` rad (the robot's controller checks the swept path). The
+        elbow rule of the posture block holds on the same samples; an elbow already above the shoulder may come
+        down."""
         guard = self.robot.motion_guard()
         q = self.backend.joint_positions()
         arms = [n for n, a in self.robot.arms.items() if any(j in targets for j in a.joints)]
@@ -439,11 +442,20 @@ class Session:
         start = np.array([q[j] for j in joints])
         goal = np.array([targets.get(j, q[j]) for j in joints])
         n = max(1, int(math.ceil(float(np.max(np.abs(goal - start))) / step)))
+        elbow_above = self.api.ik.elbow_above
+        above = {a: elbow_above(a, q) for a in arms}
         for k in range(1, n + 1):
-            c = guard.check({**q, **dict(zip(joints, start + (goal - start) * k / n))})
-            if not c.ok:
+            full = {**q, **dict(zip(joints, start + (goal - start) * k / n))}
+            why = next((f"elbow {round(1000 * h)} mm above the shoulder" for a in arms
+                        if (h := elbow_above(a, full)) > above[a]), "")
+            if not why:
+                c = guard.check(full)
+                why = "" if c.ok else f"motion guard ({c.violations[0]})"
+            if why:
+                self.api.kin.set_q(q)
                 out = {j: v for j, v in targets.items() if j not in joints}
-                return out, [f"{'/'.join(arms)}: motion guard ({c.violations[0]})"]
+                return out, [f"{'/'.join(arms)}: {why}"]
+        self.api.kin.set_q(q)
         return dict(targets), []
 
     def _apply_gripper_limits(self, info) -> None:
@@ -615,14 +627,32 @@ class Session:
 
 
 def posture_mode(raw: Mapping[str, Any], robot) -> str:
-    """The task's posture mode; ``require`` on a robot whose arms declare no posture block is refused."""
+    """The task's posture mode. On a robot whose arms declare no posture block ``prefer`` is ``off`` and ``require``
+    is refused."""
     mode = str(raw.get("posture") or "off")
     if mode not in POSTURE_MODES:
         raise ValueError(f"task {raw.get('id')}: posture must be one of {POSTURE_MODES}, got {mode!r}")
-    if mode == "require" and not any(a.posture is not None for a in robot.arms.values()):
+    if mode == "off" or any(a.posture is not None for a in robot.arms.values()):
+        return mode
+    if mode == "require":
         raise ValueError(f"task {raw.get('id')} requires the posture prior, but robot {robot.name} declares no "
                          "posture block (robot.yaml arms.<arm>.posture)")
-    return mode
+    return "off"
+
+
+def posture_reference(raw: Mapping[str, Any], robot) -> str | None:
+    """The ready posture (robot.yaml ``posture.ready_postures``) a posture task's IK is pulled toward (task YAML
+    ``posture_reference``); None for the posture block's own ``ready_offset_deg``."""
+    name = raw.get("posture_reference")
+    if name is None or not any(a.posture is not None for a in robot.arms.values()):
+        return None
+    if posture_mode(raw, robot) == "off":
+        raise ValueError(f"task {raw.get('id')}: posture_reference needs posture: prefer or require")
+    for arm, a in robot.arms.items():
+        if a.posture is not None and name not in a.posture.ready_postures:
+            raise ValueError(f"task {raw.get('id')}: arm {arm} of {robot.name} has no ready posture {name!r}; "
+                             f"have: {', '.join(sorted(a.posture.ready_postures)) or 'none'}")
+    return str(name)
 
 
 def _short(result: Any, limit: int = 1500) -> Any:

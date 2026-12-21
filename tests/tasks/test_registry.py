@@ -32,7 +32,7 @@ def test_a_published_task_is_defined_by_its_suites_copy_and_its_package_holds_th
     assert tasks.package_for("games/chess").definition is None
     assert find_task("games/chess").source.parent.name == "v1"
     assert tasks.package_for("manip/stack").definition is None
-    assert find_task("manip/stack").source.parent.name == "v1"
+    assert find_task("manip/stack").source.parent.name == "v1"     # the default version
     assert tasks.package_for("manip/stack").moves["manip/stack"]
 
 
