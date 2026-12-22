@@ -10,6 +10,7 @@
 - Task references that name a suite version: `core@2/cube_to_tray`.
 - `defaults` in `suites/frozen.yaml`: the version a reference without one names. It is `@1` for `core`, `manip`, `grip`,
   `team` and `games`, so existing commands run the tasks they ran before.
+- The price of `anthropic/claude-opus-5-6` (that of Claude Opus 5.5), so its runs are costed and capped at list price.
 - `ee.start` takes a tilt; `posture_reference` names the working posture of a task; `omakase-bench suite freeze` accepts
   task YAML paths.
 

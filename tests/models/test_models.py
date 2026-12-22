@@ -36,6 +36,7 @@ def test_costing():
     assert cost(p, input_tokens=1_000_000, output_tokens=0) == 4.0
     assert cost(p, input_tokens=0, output_tokens=100_000) == 2.0
     assert price_for("openai/unknown").assumed
+    assert price_for("anthropic/claude-opus-5-6") == p
 
 
 def test_mailbox_round_trip(tmp_path):

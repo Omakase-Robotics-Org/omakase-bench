@@ -18,6 +18,7 @@ class Price:
 
 
 PRICES: dict[str, Price] = {
+    "anthropic/claude-opus-5-6": Price(4.0, 20.0, 0.20, 5.0),
     "anthropic/claude-opus-5-5": Price(4.0, 20.0, 0.20, 5.0),
     "anthropic/claude-sonnet-5-5": Price(2.0, 10.0, 0.10, 2.5),
     "anthropic/claude-haiku-5-5": Price(0.10, 0.50, 0.01, 0.125),
